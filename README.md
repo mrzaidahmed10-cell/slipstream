@@ -7,7 +7,8 @@ A fast, drift-heavy kart racer for the browser. Three.js, no build step.
 - Drift mini-turbos, rocket starts, boost pads, 6 items, ice/sand/wet surfaces
 - First run: guided test drive, then an adaptive skill check that sets AI difficulty (Rookie → Legend); rating keeps adapting
 - Quick Race, Grand Prix (Sun / Moon cups), Time Trial, Garage, online leaderboards
-- Keyboard, gamepad and touch controls
+- Keyboard, gamepad and touch controls (steering wheel or buttons, gas and brake pedals); V cycles Chase / Far / Hood cameras
+- HDR post-processing (bloom, MSAA, speed blur, per-map grading), gearbox + engine model, sampled engine/tyre audio
 - Accounts + progress sync via Cloudflare Pages Functions + KV
 
 ## Deploy (Cloudflare Pages)

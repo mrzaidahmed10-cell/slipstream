@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { buildWorld } from './render/world.js';
 import { createVehicle, animateVehicle } from './render/vehicles.js';
 import { Effects } from './render/fx.js';
+import { Post } from './render/post.js';
 import { glowTex, canvasTex } from './render/gfx.js';
 import { Race, COUNTDOWN, ITEM_INFO } from './core/race.js';
 import { getTrack } from './core/tracks.js';
@@ -12,6 +13,19 @@ import { clamp, damp, lerp, wrapPi, smoothstep } from './core/util.js';
 
 const DT = 1 / 60;
 const PI = Math.PI;
+const POST_LOOK = {
+  stadium: { bloom: 0.42, threshold: 1.0, vig: 0.3, sat: 1.1, con: 1.07, tint: [1.02, 1, 0.98] },
+  desert: { bloom: 0.5, threshold: 1.15, vig: 0.3, sat: 1.12, con: 1.06, tint: [1.04, 1, 0.94] },
+  winter: { bloom: 0.28, threshold: 1.55, vig: 0.26, sat: 1.05, con: 1.05, tint: [0.98, 1, 1.04] },
+  beach: { bloom: 0.46, threshold: 1.15, vig: 0.28, sat: 1.14, con: 1.06, tint: [1.02, 1.01, 0.98] },
+  forest: { bloom: 0.45, threshold: 1.0, vig: 0.34, sat: 1.12, con: 1.08, tint: [1, 1.02, 0.96] },
+  city: { bloom: 0.85, threshold: 0.8, vig: 0.36, sat: 1.15, con: 1.1, tint: [0.98, 0.98, 1.05] },
+};
+const CAM_MODES = [
+  { name: 'Chase', dist: 7.4, height: 3.0, look: 7, lookY: 1.4, fov: 60 },
+  { name: 'Far chase', dist: 10.6, height: 4.4, look: 9, lookY: 1.3, fov: 58 },
+  { name: 'Hood', hood: true, fov: 76 },
+];
 const SURFACE_FX = {
   stadium: { dust: '#9a948a' }, desert: { dust: '#e2bd7e' }, winter: { dust: '#f2f7ff' },
   beach: { dust: '#f0d79a' }, forest: { dust: '#7a6040' }, city: { dust: '#8a90a8' },
@@ -20,7 +34,7 @@ const SURFACE_FX = {
 export class Game {
   constructor(canvas, { input, audio, settings }) {
     this.canvas = canvas; this.input = input; this.audio = audio; this.settings = settings;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: settings.quality !== 'low', powerPreference: 'high-performance', preserveDrawingBuffer: false });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.camera = new THREE.PerspectiveCamera(64, 1, 0.3, 3200);
@@ -28,9 +42,11 @@ export class Game {
     this.scene = null; this.world = null; this.race = null; this.cfg = null;
     this.visuals = new Map(); this.hazardMeshes = new Map(); this.projMeshes = new Map(); this.markers = [];
     this.acc = 0; this.last = 0; this.paused = false; this.running = false;
+    this.camMode = clamp(settings.camera | 0, 0, 2);
     this.cam = { yaw: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 64, shake: 0, init: false, orbit: 0 };
     this.garage = null; this.snapT = 0; this.raf = 0; this.timeScale = 1; this.finishTimer = 0; this.resultsSent = false;
     this.tmpV = new THREE.Vector3();
+    this.post = new Post(this.renderer, settings.quality);
     this.applyQuality();
     addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio.suspend(); else this.audio.resume(); });
@@ -44,11 +60,13 @@ export class Game {
     this.renderer.setPixelRatio(q === 'low' ? 1 : q === 'medium' ? Math.min(dpr, 1.5) : Math.min(dpr, 2));
     this.renderer.shadowMap.enabled = q !== 'low';
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.post?.setQuality(q);
     this.resize();
   }
   resize() {
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight;
     this.renderer.setSize(w, h, false);
+    this.post?.setSize(w, h, this.renderer.getPixelRatio());
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     if (this.fx) this.fx.setScale(h * this.renderer.getPixelRatio(), this.camera.fov);
   }
@@ -74,6 +92,7 @@ export class Game {
     this.scene.fog = this.world.fog; this.scene.background = new THREE.Color(this.world.bg);
     this.scene.environment = this.world.env;
     this.renderer.toneMappingExposure = this.world.exposure;
+    this.post.look(POST_LOOK[track.theme] || POST_LOOK.stadium);
     this.fx = new Effects(this.scene);
     this.fx.setScale(this.canvas.height, this.camera.fov);
     this.track = track;
@@ -103,6 +122,7 @@ export class Game {
     this.race = race;
     this.world.setBoxes(race.boxes);
     for (const k of race.karts) { this.makeKartVisual(k); k.px = k.x; k.pz = k.z; k.ph = k.h; }
+    this.camMode = clamp(this.settings.camera | 0, 0, CAM_MODES.length - 1);
     this.cam.init = false; this.acc = 0;
     this.audio.startEngine();
     this.audio.startMusic(track.theme);
@@ -177,7 +197,8 @@ export class Game {
     this.mode = 'garage';
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0b1020);
-    this.scene = scene;
+    this.scene = scene; this.renderer.toneMappingExposure = 1.05;
+    this.post.look({ bloom: 0.5, threshold: 0.8, vig: 0.38, sat: 1.1, con: 1.08 }); Object.assign(this.post.params, { speed: 0, boost: 0, hit: 0 });
     const pm = new THREE.PMREMGenerator(this.renderer);
     const env = new THREE.Scene();
     env.add(new THREE.Mesh(new THREE.BoxGeometry(60, 30, 60), new THREE.MeshBasicMaterial({ color: 0x10162a, side: THREE.BackSide })));
@@ -228,7 +249,7 @@ export class Game {
     let dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
     if (!this.scene) return;
     const t = now / 1000;
-    if (this.mode === 'garage') { this.updateGarage(dt, t); this.renderer.render(this.scene, this.camera); return; }
+    if (this.mode === 'garage') { this.updateGarage(dt, t); this.post.render(this.scene, this.camera, dt); return; }
     if (this.paused) { this.renderFrame(0, t, 1); return; }
     this.acc += dt * this.timeScale;
     let steps = 0;
@@ -287,9 +308,27 @@ export class Game {
     const p = race.player;
     if (p && this.mode === 'race') {
       const sr = clamp(Math.abs(p.speed) / p.P.vmax, 0, 1.4);
-      this.audio.updateEngine(sr, p.prev.rawThr > 0 ? 1 : 0, p.boostT > 0, p.driftState === 2, p.surface === 'off');
+      const brakeIn = race.input?.brake || 0;
+      this.audio.updateEngine(sr, p.prev.rawThr > 0 ? 1 : 0, p.boostT > 0, p.driftState === 2, p.surface === 'off',
+        { rpm: p.rpm, gear: p.gear, slip: Math.abs(p.slip), surface: p.surface, zone: p.zone, brake: brakeIn });
+      // nearby rivals: engine voices with doppler-ish closing speed and stereo pan
+      const fwx = Math.sin(this.cam.yaw), fwz = Math.cos(this.cam.yaw), rgx = -fwz, rgz = fwx;
+      const near = [];
+      for (const o of race.karts) {
+        if (o === p) continue;
+        const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz); if (d > 70) continue;
+        const rel = ((p.vx - o.vx) * dx + (p.vz - o.vz) * dz) / Math.max(d, 0.5);
+        near.push({ dist: d, rel, rpm: o.rpm, pan: clamp((dx * rgx + dz * rgz) / Math.max(d, 6), -1, 1) });
+      }
+      near.sort((a, b) => a.dist - b.dist);
+      this.audio.updateOthers(near.slice(0, 3));
+      this.audio.setMusicIntensity(race.state === 'countdown' ? 0.3 : clamp(0.45 + sr * 0.35 + (p.boostT > 0 ? 0.15 : 0) + (race.laps > 1 && p.lapsDone === race.laps - 1 ? 0.2 : 0), 0, 1));
     }
-    this.renderer.render(this.scene, cam);
+    const fk = this.focusKart(), sr2 = clamp(Math.abs(fk.speed) / fk.P.vmax, 0, 1.4);
+    this.post.params.speed = clamp((sr2 - 0.5) / 0.7, 0, 1) * 0.75 + (fk.boostT > 0 ? 0.35 : 0);
+    this.post.params.boost = fk.boostT > 0 ? clamp(fk.boostT * 1.5, 0, 1) : 0;
+    this.post.params.hit = clamp(this.cam.shake - 0.9, 0, 1);
+    this.post.render(this.scene, cam, dt);
   }
 
   focusPos() {
@@ -307,9 +346,17 @@ export class Game {
     // body attitude
     const slideYaw = 0; // the real slip angle already shows in the heading
     vis.slide = lerp(vis.slide ?? 0, slideYaw, damp(12, dt || 0.016));
-    vis.tilt = lerp(vis.tilt, -k.steer * 0.06 * speedRatio - (drifting ? -k.driftDir * 0.06 : 0), damp(10, dt || 0.016));
-    const accel = k.prev.rawThr > 0 && speedRatio < 0.9 ? 1 : 0;
-    vis.pitch = lerp(vis.pitch, (k.boostT > 0 ? -0.05 : 0) + accel * -0.015 - (k.speed < 1 ? 0 : 0), damp(6, dt || 0.016));
+    // suspension: underdamped springs driven by real lateral / longitudinal acceleration
+    const D = Math.min(dt || 0.016, 0.03), spd = k.speed;
+    const lonA = clamp(k.aLon || 0, -45, 45);
+    vis.lonA = lerp(vis.lonA ?? 0, lonA, damp(14, D));
+    const rollT = clamp(k.yaw * spd * 0.0046, -0.13, 0.13) + (drifting ? k.driftDir * 0.015 : 0);
+    const pitchT = clamp(-vis.lonA * 0.0019, -0.075, 0.075) + (k.boostT > 0 ? -0.03 : 0);
+    const W = 17, Z = 0.34;
+    vis.rollV = (vis.rollV ?? 0) + ((rollT - vis.tilt) * W * W - 2 * Z * W * (vis.rollV ?? 0)) * D; vis.tilt += vis.rollV * D;
+    vis.pitchV = (vis.pitchV ?? 0) + ((pitchT - vis.pitch) * W * W - 2 * Z * W * (vis.pitchV ?? 0)) * D; vis.pitch += vis.pitchV * D;
+    if (!Number.isFinite(vis.tilt) || !Number.isFinite(vis.pitch)) { vis.tilt = vis.pitch = vis.rollV = vis.pitchV = 0; }
+    const accel = 0;
     let hop = 0;
     if (k.driftState === 1 && k.hopT > 0) hop = Math.sin((1 - k.hopT / 0.16) * PI) * 0.5;
     if (k.spinT > 0) { hop = Math.sin(Math.min(1, (1.0 - k.spinT) * 2.2) * PI) * 1.1 * clamp(k.spinT, 0, 1); }
@@ -317,7 +364,8 @@ export class Game {
     root.position.set(x, hop + bump, z);
     root.rotation.set(0, h, 0);
     v.body.rotation.set(vis.pitch, vis.slide + (k.spinT > 0 ? k.spinAng : 0), vis.tilt);
-    root.visible = k.invulnT > 0 && k.shieldT <= 0 && k.spinT <= 0 ? Math.floor(t * 14) % 2 === 0 : true;
+    const hoodHide = k.isPlayer && this.mode === 'race' && CAM_MODES[this.camMode ?? 0].hood && !this.input.state.look && !k.finished;
+    root.visible = hoodHide ? false : k.invulnT > 0 && k.shieldT <= 0 && k.spinT <= 0 ? Math.floor(t * 14) % 2 === 0 : true;
     animateVehicle(v, { speed: k.speed, steer: k.steer, dt: dt || 0.016, boost: k.boostT > 0 ? clamp(k.boostT * 1.4, 0, 1) : 0, lookBack: k.isPlayer && this.input.state.look });
     v.shield.visible = k.shieldT > 0;
     if (v.shield.visible) { v.shield.scale.setScalar(1 + Math.sin(t * 8) * 0.03); v.shield.material.opacity = k.shieldT < 2 && Math.floor(t * 8) % 2 ? 0.08 : 0.24; }
@@ -410,48 +458,89 @@ export class Game {
     }
   }
 
+  cycleCamera() {
+    this.camMode = ((this.camMode ?? 0) + 1) % CAM_MODES.length;
+    this.cam.init = false; this.cam.camKick = 0;
+    try { this.settings.camera = this.camMode; } catch {}
+    return CAM_MODES[this.camMode].name;
+  }
+  setCameraMode(m) { this.camMode = clamp(m | 0, 0, CAM_MODES.length - 1); this.cam.init = false; }
+
   updateCamera(dt, t, alpha) {
     const cam = this.camera, c = this.cam, race = this.race;
     const k = this.focusKart();
     const vis = this.visuals.get(k.id); if (!vis) return;
     const kp = vis.v.root.position;
+    if (this.mode === 'demo') return this.demoCamera(dt, t, k, kp, k.ph + wrapPi(k.h - k.ph) * alpha);
+    const D = dt || 0.016;
+    const M = CAM_MODES[this.camMode ?? 0];
     const speedRatio = clamp(Math.abs(k.speed) / k.P.vmax, 0, 1.3);
     const kh = k.ph + wrapPi(k.h - k.ph) * alpha;
-    let targetYaw = kh;
-    if (k.speed > 6) { const vh = Math.atan2(k.vx, k.vz); targetYaw = kh + wrapPi(vh - kh) * 0.35; }
-    if (k.driftState === 2) targetYaw -= k.driftDir * 0.22;
-    let dist = 8.6 + speedRatio * 1.8, height = 3.7 - speedRatio * 0.4, lookAhead = 7, fov = 62 + speedRatio * 9 + (k.boostT > 0 ? 8 : 0);
     const look = this.input.state.look && this.mode === 'race' && race.player;
-    if (!c.init) { c.yaw = kh; c.pos.set(kp.x - Math.sin(kh) * dist, height, kp.z - Math.cos(kh) * dist); c.fov = fov; c.init = true; }
-    let yaw = c.yaw + wrapPi(targetYaw - c.yaw) * damp(look ? 14 : 5.5, dt || 0.016);
-    c.yaw = yaw;
-    let yawView = yaw;
-    let extra = 0;
-    if (this.mode === 'demo') return this.demoCamera(dt, t, k, kp, kh);
+    const boosting = k.boostT > 0;
+    const fwdX = Math.sin(kh), fwdZ = Math.cos(kh);
+    // body-frame accelerations for camera feel (smoothed)
+    const spd = k.speed, dv = (spd - (c.lastSpd ?? spd)) / D; c.lastSpd = spd;
+    c.accel = lerp(c.accel ?? 0, clamp(dv, -40, 40), damp(5, D));
+    c.lat = lerp(c.lat ?? 0, clamp(k.slip * 0.1 + k.steer * speedRatio * 0.9, -1.5, 1.5), damp(6, D));
+    c.kick = lerp(c.kick ?? 0, boosting ? 1 : 0, damp(boosting ? 7 : 2.4, D));
+
+    // ---- hood / bumper camera
+    if (M.hood && !look && !(race.player && race.player.finished)) {
+      const hp = this.tmpV.set(kp.x + fwdX * 0.55, 0.98 + kp.y * 0.5, kp.z + fwdZ * 0.55);
+      const lean = c.lat * 0.04;
+      const targetYaw = kh + k.steer * -0.05 * speedRatio;
+      c.yaw = c.init ? c.yaw + wrapPi(targetYaw - c.yaw) * damp(16, D) : targetYaw;
+      const bob = Math.sin(t * 31) * 0.006 * speedRatio * (k.surface === 'off' ? 3.5 : 1) + c.accel * -0.0006;
+      c.shake = Math.max(0, c.shake - D * 2.8);
+      const sh = c.shake * 0.3 * (this.settings.shake ?? 1);
+      cam.position.set(hp.x + (Math.random() - 0.5) * sh, hp.y + bob + (Math.random() - 0.5) * sh * 0.6, hp.z + (Math.random() - 0.5) * sh);
+      c.look.set(cam.position.x + Math.sin(c.yaw) * 30, 0.9 + kp.y * 0.5 + c.accel * -0.004, cam.position.z + Math.cos(c.yaw) * 30);
+      cam.up.set(0, 1, 0); cam.lookAt(c.look); cam.rotateZ(-lean * 1.2 - (k.driftState === 2 ? -k.driftDir * 0.03 : 0));
+      const f = M.fov + speedRatio * 12 + c.kick * 9; c.fov += (f - c.fov) * damp(4, D); c.init = true;
+      this.applyFov(c.fov, 0.08);
+      return;
+    }
+
+    // ---- chase cameras
+    let targetYaw = kh;
+    if (k.speed > 6) { const vh = Math.atan2(k.vx, k.vz); targetYaw = kh + wrapPi(vh - kh) * (k.driftState === 2 ? 0.55 : 0.32); }
+    if (k.driftState === 2) targetYaw -= k.driftDir * 0.12;
+    const ease = speedRatio * speedRatio * (3 - 2 * Math.min(1, speedRatio));
+    let dist = M.dist + ease * 1.5 + c.kick * 1.1 - (c.accel < -8 ? 0.5 : 0), height = M.height - ease * 0.55 + (c.accel < -8 ? 0.15 : 0), lookAhead = M.look;
+    let fov = M.fov + ease * 13 + c.kick * 8 + (k.driftState === 2 ? 2 : 0);
+    if (!c.init) { c.yaw = kh; c.pos.set(kp.x - fwdX * dist, height, kp.z - fwdZ * dist); c.fov = fov; c.init = true; c.roll = 0; }
+    c.yaw += wrapPi(targetYaw - c.yaw) * damp(look ? 14 : 4.6, D);
+    let yawView = c.yaw, extra = 0;
     if (this.mode === 'race' && race.state === 'countdown') {
-      const u = clamp(-race.time / COUNTDOWN, 0, 1);
-      const e = smoothstep(0, 1, u);
+      const u = clamp(-race.time / COUNTDOWN, 0, 1), e = smoothstep(0, 1, u);
       extra = e * 2.6; dist *= 1 - 0.42 * e; height = lerp(height, 1.9, e);
     }
-    if (race.player && race.player.finished) { c.orbit += dt * 0.5; extra = Math.sin(c.orbit) * 1.1 + 0.6; dist = 11; height = 3.4; fov = 56; }
-    if (look) { yawView += PI; }
-    const d = look ? 7 : dist;
+    if (race.player && race.player.finished) { c.orbit += D * 0.5; extra = Math.sin(c.orbit) * 1.1 + 0.6; dist = 11; height = 3.4; fov = 56; }
+    if (look) yawView += PI;
+    const d = look ? 6.5 : dist;
     const tx = kp.x - Math.sin(yawView + extra) * d, tz = kp.z - Math.cos(yawView + extra) * d;
     const ty = height + kp.y * 0.5;
-    const rate = c.skip ? 99 : 10;
-    c.pos.x += (tx - c.pos.x) * damp(rate, dt || 0.016); c.pos.z += (tz - c.pos.z) * damp(rate, dt || 0.016); c.pos.y += (ty - c.pos.y) * damp(7, dt || 0.016);
-    c.fov += (fov - c.fov) * damp(4, dt || 0.016);
-    // shake
-    c.shake = Math.max(0, c.shake - dt * 2.8);
-    const sh = c.shake * (0.35 + (k.boostT > 0 ? 0.1 : 0)) * (this.settings.shake ?? 1);
+    const rate = c.skip ? 99 : 11;
+    c.pos.x += (tx - c.pos.x) * damp(rate, D); c.pos.z += (tz - c.pos.z) * damp(rate, D); c.pos.y += (ty - c.pos.y) * damp(6, D);
+    // never let the lag arm get closer than 70% of the target distance (stops the car swallowing the camera)
+    { const dx = c.pos.x - kp.x, dz = c.pos.z - kp.z, hd = Math.hypot(dx, dz), mn = d * 0.7; if (hd < mn && hd > 1e-3) { c.pos.x = kp.x + dx / hd * mn; c.pos.z = kp.z + dz / hd * mn; } }
+    c.fov += (fov - c.fov) * damp(3.5, D);
+    c.shake = Math.max(0, c.shake - D * 2.8);
+    const rough = speedRatio * (k.surface === 'off' ? 0.05 : 0.008) + (boosting ? 0.02 : 0);
+    const sh = c.shake * (0.35 + (boosting ? 0.1 : 0)) * (this.settings.shake ?? 1) + rough * (this.settings.shake ?? 1);
     cam.position.set(c.pos.x + (Math.random() - 0.5) * sh, c.pos.y + (Math.random() - 0.5) * sh * 0.6, c.pos.z + (Math.random() - 0.5) * sh);
-    // keep the camera above the ground
     cam.position.y = Math.max(cam.position.y, 1.2);
-    const lx = kp.x + Math.sin(yawView) * lookAhead * (look ? -1 : 1) * 0.0 + Math.sin(yawView + (look ? 0 : 0)) * (look ? -lookAhead : lookAhead);
-    const lz = kp.z + Math.cos(yawView) * (look ? -lookAhead : lookAhead);
-    c.look.set(kp.x + (lx - kp.x) * 1, 1.5 + kp.y * 0.5, kp.z + (lz - kp.z) * 1);
-    cam.lookAt(c.look);
-    if (Math.abs(cam.fov - c.fov) > 0.01) { cam.fov = c.fov; cam.updateProjectionMatrix(); this.fx.setScale(this.canvas.height, cam.fov); }
+    const lx = kp.x + Math.sin(yawView) * (look ? -lookAhead : lookAhead), lz = kp.z + Math.cos(yawView) * (look ? -lookAhead : lookAhead);
+    c.look.set(lx, M.lookY + kp.y * 0.5 - c.accel * 0.006, lz);
+    cam.up.set(0, 1, 0); cam.lookAt(c.look);
+    c.roll = lerp(c.roll ?? 0, -c.lat * 0.045 * (this.settings.shake ?? 1), damp(5, D));
+    cam.rotateZ(c.roll);
+    this.applyFov(c.fov, 0.3);
+  }
+  applyFov(f, near) {
+    const cam = this.camera;
+    if (Math.abs(cam.fov - f) > 0.01 || cam.near !== near) { cam.fov = f; cam.near = near; cam.updateProjectionMatrix(); this.fx.setScale(this.canvas.height, f); }
   }
 
   demoCamera(dt, t, k, kp, kh) {
@@ -477,7 +566,7 @@ export class Game {
       const mine = e.id === pid;
       const k = e.id ? race.kartById(e.id) : null;
       switch (e.type) {
-        case 'count': a.sfx('count'); break;
+        case 'count': a.sfx('count', { n: e.n }); break;
         case 'go': a.sfx('go'); break;
         case 'rocket': if (mine) a.sfx('rocket'); break;
         case 'boost': if (mine) { a.sfx('boost'); this.cam.shake = Math.max(this.cam.shake, 0.5); } break;
@@ -487,7 +576,7 @@ export class Game {
         case 'drift-boost': if (mine) this.cam.shake = Math.max(this.cam.shake, 0.4); break;
         case 'box': if (k) { this.fx.burst(e.x, 1.5, e.z, '#ffe08a', 16); if (mine) a.sfx('box'); } break;
         case 'item-got': if (mine) a.sfx('item-got'); break;
-        case 'item-use': if (mine) a.sfx('item-use'); break;
+        case 'item-use': if (mine) a.sfx('item-use', { item: e.item }); break;
         case 'hit': if (k) { if (mine) { a.sfx('hit'); this.cam.shake = 1.4; } this.fx.burst(k.x, 0.8, k.z, e.kind === 'oil' ? '#b58aff' : '#ffb02e', 22); } break;
         case 'wall': if (mine) { a.sfx('wall', { power: e.power }); this.cam.shake = Math.max(this.cam.shake, clamp(e.power / 12, 0.3, 1.1)); } if (k) for (let i = 0; i < 8; i++) this.fx.spark(k.x, 0.6, k.z, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, '#ffd27a'); break;
         case 'bump': { const near = player && Math.hypot(player.x - e.x, player.z - e.z) < 30; if (near) a.sfx('bump'); for (let i = 0; i < 6; i++) this.fx.spark(e.x, 0.7, e.z, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, '#fff0b0'); break; }
@@ -495,7 +584,8 @@ export class Game {
         case 'projectile-hit': this.fx.burst(e.x, 1, e.z, '#46ffe0', 24); break;
         case 'shield': if (mine) a.sfx('shield'); break;
         case 'shield-pop': if (mine) a.sfx('pop'); if (k) this.fx.burst(k.x, 1, k.z, '#6ab8ff', 24); break;
-        case 'lap': if (mine) a.sfx('lap'); break;
+        case 'lap': if (mine) a.sfx(e.lap === race.laps - 1 ? 'final-lap' : 'lap'); break;
+        case 'shift': if (mine && e.dir > 0) a.sfx('shift'); break;
         case 'finish': if (mine) a.sfx('finish'); break;
         case 'respawn': if (mine) a.sfx('respawn'); break;
       }
@@ -534,7 +624,7 @@ export class Game {
       driftTier: p.driftState === 2 ? p.driftCharge : 0, drifting: p.driftState === 2, tier: p.driftTier, boosting: p.boostT > 0, boostPow: p.boostPow,
       wrong: p.wrongT > 1.2, surface: p.surface, zone: p.zone, shield: p.shieldT, finished: p.finished,
       lapStart: p.lapStart, lapTimes: p.lapTimes, countdown: race.state === 'countdown' ? Math.ceil(-race.time) : 0,
-      karts: race.karts.map((k) => ({ id: k.id, x: k.x, z: k.z, color: k.color, isPlayer: k.isPlayer, rank: k.rank, name: k.name, prog: k.prog, finished: k.finished })),
+      karts: race.karts.map((k) => ({ id: k.id, x: k.x, z: k.z, h: k.h, color: k.color, isPlayer: k.isPlayer, rank: k.rank, name: k.name, prog: k.prog, finished: k.finished })),
       order: race.order.map((k) => ({ id: k.id, name: k.name, isPlayer: k.isPlayer, color: k.color, rank: k.rank, lap: Math.max(1, Math.min(race.laps, k.lapsDone + 1)), finished: k.finished })),
       player: p,
     };

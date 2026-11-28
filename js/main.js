@@ -39,10 +39,14 @@ class App {
     $('#tc-pause').addEventListener('click', () => this.raceCtl && (this.paused ? this.hidePause() : this.showPause()));
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.raceCtl && !this.paused && this.game.mode === 'race') this.showPause(); });
     addEventListener('pointerdown', () => { this.audio.ensure(); }, { passive: true });
-    addEventListener('keydown', (e) => this.menuKeys(e));
+    addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat && this.raceCtl && !this.paused && !this.finishedUi && this.game.mode === 'race') this.nextCamera(); this.menuKeys(e); });
+    let lastHover = null;
+    this.root.addEventListener('pointerover', (e) => { if (e.pointerType === 'touch') return; const b = e.target.closest('.btn,.mitem,.opt,.tile,button'); if (b && b !== lastHover) { lastHover = b; this.audio.sfx('ui-hover'); } });
+    $('#tc-cam')?.addEventListener('click', () => this.raceCtl && !this.paused && this.nextCamera());
     store.on((p) => { this.applyAudio(p); this.applyControls(p); });
     addEventListener('beforeunload', () => { store.flush?.(); });
   }
+  nextCamera() { const n = this.game.cycleCamera(); store.updateSettings({ camera: this.game.camMode }); this.audio.sfx('ui-ok'); this.coach.toast('Camera: ' + n, 900); }
   applyControls(p = store.profile) { const c = p.settings; this.input.configure({ scheme: c.controls, onscreen: c.onscreen, autoGas: c.autoGas }); }
   applyAudio(p = store.profile) { const s = p.settings; this.audio.setVolumes({ master: s.master, music: s.music, sfx: s.sfx }); }
 

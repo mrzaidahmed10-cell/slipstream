@@ -355,13 +355,22 @@ export function floodlight() {
 let crowdMatCache = null;
 export function crowdTexture() {
   if (crowdMatCache) return crowdMatCache;
-  crowdMatCache = canvasTex(512, 128, (ctx, w, h) => {
+  crowdMatCache = canvasTex(1024, 256, (ctx, w, h) => {
     ctx.clearRect(0, 0, w, h);
-    const cols = ['#ff4f4f', '#ffd23f', '#4da3ff', '#ffffff', '#8ee000', '#ff7a1a', '#b57aff', '#2ee6c8'];
-    for (let k = 0; k < 190; k++) {
-      const x = Math.random() * w, y = 36 + Math.random() * 80, s = 11 + Math.random() * 5;
-      ctx.fillStyle = cols[(Math.random() * cols.length) | 0]; ctx.beginPath(); ctx.ellipse(x, y + s, s * 0.8, s * 1.1, 0, 0, PI * 2); ctx.fill();
-      ctx.fillStyle = ['#f2c9a0', '#d9a074', '#a8734c', '#6e4a30'][(Math.random() * 4) | 0]; ctx.beginPath(); ctx.arc(x, y - s * 0.35, s * 0.55, 0, PI * 2); ctx.fill();
+    // two "team" colours dominate, with muted neutrals, so the stand reads as a crowd not confetti
+    const cols = ['#d8343e', '#d8343e', '#d8343e', '#2f6fd0', '#2f6fd0', '#2f6fd0', '#e8e8ec', '#e8e8ec', '#2a2f3c', '#c9a23a', '#6a7283', '#8a4fb8'];
+    const skins = ['#f2c9a0', '#d9a074', '#a8734c', '#6e4a30', '#f6d6b8'];
+    const rows = 22;
+    for (let r = 0; r < rows; r++) {
+      const y0 = 30 + (r / rows) * (h - 36), s = 6.5 + (r / rows) * 1.6;
+      for (let x = (r % 2) * s; x < w; x += s * 1.55) {
+        const jx = x + (Math.random() - 0.5) * 2.2, jy = y0 + (Math.random() - 0.5) * 1.6;
+        const shade = 0.72 + Math.random() * 0.28 + (r / rows) * 0.1;
+        ctx.fillStyle = cols[(Math.random() * cols.length) | 0]; ctx.beginPath(); ctx.ellipse(jx, jy + s * 0.95, s * 0.72, s * 0.95, 0, 0, PI * 2); ctx.fill();
+        ctx.fillStyle = `rgba(0,0,0,${1 - shade})`; ctx.fill();
+        ctx.fillStyle = skins[(Math.random() * skins.length) | 0]; ctx.beginPath(); ctx.arc(jx, jy - s * 0.12, s * 0.46, 0, PI * 2); ctx.fill();
+        if (Math.random() < 0.12) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(jx + s * 0.5, jy + s * 0.2); ctx.lineTo(jx + s * 0.9, jy - s * 1.2); ctx.stroke(); }
+      }
     }
   });
   return crowdMatCache;

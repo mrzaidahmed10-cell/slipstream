@@ -222,6 +222,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .pedal::before{content:"";position:absolute;inset:10px 12px 34px;background:repeating-linear-gradient(0deg,rgba(255,255,255,.18) 0 3px,transparent 3px 9px);border-radius:8px;pointer-events:none}
 .tc-pause{position:absolute;left:50%;top:calc(10px + var(--safe-t));transform:translateX(-50%);width:44px;height:44px;margin-left:130px;border-radius:50%!important}
 .tc-pause svg{width:20px;height:20px;margin:auto}
+.tc-cam{margin-left:182px!important}
 body.touchmode .hud-speed{left:50%;right:auto;bottom:calc(12px + var(--safe-b));transform:translateX(-50%) scale(.78);transform-origin:center bottom;text-align:center;min-width:200px}
 body.touchmode .drift-meter{margin:0 auto 8px}
 body.touchmode .coach{bottom:auto;top:calc(8px + var(--safe-t))}

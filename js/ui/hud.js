@@ -28,11 +28,14 @@ export class HUD {
   }
   setTrack(trackId) {
     this.track = getTrack(trackId);
-    const t = this.track, b = t.bounds(0), s = Math.min(220 / (b.maxX - b.minX), 220 / (b.maxZ - b.minZ));
-    this.mm = { s, ox: 130 - ((b.minX + b.maxX) / 2) * s, oz: 130 + ((b.minZ + b.maxZ) / 2) * s };
-    const p = new Path2D();
-    for (let i = 0; i <= t.N; i += 3) { const x = this.mm.ox + t.X[i % t.N] * s, y = this.mm.oz - t.Z[i % t.N] * s; i ? p.lineTo(x, y) : p.moveTo(x, y); }
-    p.closePath(); this.trackPath = p; this.last = {};
+    const t = this.track, b = t.bounds(0), S = 260, pad = 26;
+    const s = Math.min((S - pad * 2) / (b.maxX - b.minX), (S - pad * 2) / (b.maxZ - b.minZ));
+    // true top-down (+z up, right = -x), same orientation as the full track map
+    this.mm = { s, ox: S / 2 + ((b.minX + b.maxX) / 2) * s, oz: S / 2 + ((b.minZ + b.maxZ) / 2) * s };
+    const mk = (a, z) => { const p = new Path2D(); for (let i = a; i <= z; i += 2) { const j = i % t.N, x = this.mm.ox - t.X[j] * s, y = this.mm.oz - t.Z[j] * s; i > a ? p.lineTo(x, y) : p.moveTo(x, y); } return p; };
+    this.trackPath = mk(0, t.N); this.trackPath.closePath();
+    const th = Math.round(t.N / 3); this.sectors = [mk(0, th), mk(th, 2 * th), mk(2 * th, t.N)];
+    this.last = {};
   }
   show(v) { this.root.classList.toggle('on', v); }
   set(k, v, fn) { if (this.last[k] !== v) { this.last[k] = v; fn(v); } }
@@ -85,17 +88,34 @@ export class HUD {
   }
 
   drawMini(s) {
-    if (!this.trackPath) return; const g = this.mini, m = this.mm;
-    g.clearRect(0, 0, 260, 260);
+    if (!this.trackPath) return; const g = this.mini, m = this.mm, S = 260;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, S, S);
+    // glass backdrop
+    const bg = g.createRadialGradient(S * 0.4, S * 0.35, 10, S / 2, S / 2, S * 0.72); bg.addColorStop(0, 'rgba(24,34,70,.78)'); bg.addColorStop(1, 'rgba(6,10,26,.82)');
+    g.fillStyle = bg; g.beginPath(); g.roundRect(2, 2, S - 4, S - 4, 34); g.fill();
+    g.strokeStyle = 'rgba(160,190,255,.28)'; g.lineWidth = 2; g.stroke();
+    g.save(); g.clip();
     g.lineJoin = 'round'; g.lineCap = 'round';
-    g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 12; g.stroke(this.trackPath);
-    g.strokeStyle = 'rgba(210,225,255,0.85)'; g.lineWidth = 7; g.stroke(this.trackPath);
+    g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 15; g.stroke(this.trackPath);
+    g.strokeStyle = '#e8eeff'; g.lineWidth = 12; g.stroke(this.trackPath);
+    g.strokeStyle = '#2a3052'; g.lineWidth = 8.5; g.stroke(this.trackPath);
+    const SC = ['#34e0ff', '#ff5fd0', '#ffd23f'];
+    this.sectors.forEach((p, i) => { g.strokeStyle = SC[i]; g.globalAlpha = 0.55; g.lineWidth = 2; g.stroke(p); }); g.globalAlpha = 1;
+    // start / finish
+    { const t = this.track, x = m.ox - t.X[0] * m.s, y = m.oz - t.Z[0] * m.s, a = Math.atan2(-(t.Z[3] - t.Z[0]), -(t.X[3] - t.X[0]));
+      g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = '#fff'; g.fillRect(-1.5, -7.5, 3, 15); g.fillStyle = '#111'; for (let q = 0; q < 5; q++) if (q % 2 === 0) g.fillRect(-1.5, -7.5 + q * 3, 3, 3); g.restore(); }
     const sorted = [...s.karts].sort((a, b) => (a.isPlayer ? 1 : 0) - (b.isPlayer ? 1 : 0));
+    const now = performance.now() / 1000;
     for (const k of sorted) {
-      const x = m.ox + k.x * m.s, y = m.oz - k.z * m.s;
-      g.beginPath(); g.arc(x, y, k.isPlayer ? 7 : 4.5, 0, 7);
-      g.fillStyle = k.isPlayer ? '#ffffff' : (PAINT_BY_ID[k.color] || { color: '#aaa' }).color; g.fill();
-      g.lineWidth = k.isPlayer ? 3 : 1.5; g.strokeStyle = k.isPlayer ? '#34e0ff' : 'rgba(0,0,0,0.7)'; g.stroke();
+      const x = m.ox - k.x * m.s, y = m.oz - k.z * m.s;
+      if (k.isPlayer) {
+        g.save(); g.translate(x, y); g.rotate(Math.atan2(-Math.cos(k.h), -Math.sin(k.h)) + Math.PI / 2 * 0);
+        const pr = 9 + Math.sin(now * 5) * 1.5; g.strokeStyle = 'rgba(52,224,255,.55)'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, pr, 0, 7); g.stroke();
+        g.shadowColor = '#34e0ff'; g.shadowBlur = 10; g.fillStyle = '#fff'; g.beginPath(); g.moveTo(9, 0); g.lineTo(-6, 6); g.lineTo(-3, 0); g.lineTo(-6, -6); g.closePath(); g.fill(); g.restore();
+      } else {
+        g.beginPath(); g.arc(x, y, 5.2, 0, 7); g.fillStyle = (PAINT_BY_ID[k.color] || { color: '#aaa' }).color; g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(5,8,20,.9)'; g.stroke();
+      }
     }
+    g.restore();
   }
 }

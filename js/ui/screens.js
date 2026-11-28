@@ -272,7 +272,7 @@ export const screens = {
         <div class="row wrap">${gp ? `<button class="btn primary" data-act="next">${gp.raceNo < gp.of ? 'Next race' : 'See cup results'}</button>` : `<button class="btn primary" data-act="again">Race again</button>`}<button class="btn" data-act="menu">Menu</button></div>
       </div></div>`);
     this.setBack(null);
-    if (me.place <= 3 && cfg.raceMode !== 'time') { confetti(); this.audio.sfx('finish'); }
+    if (me.place <= 3 && cfg.raceMode !== 'time') { confetti(); this.audio.sfx('win'); } else if (cfg.raceMode !== 'time' && me.place > 5) this.audio.sfx('lose');
     this.bind(el, { again: () => this.restartRace(true), next: () => gp.next(), menu: () => { gp ? this.cup = null : 0; this.screenMenu(); } });
     $('.btn.primary', el).focus();
   },
@@ -327,6 +327,7 @@ export const screens = {
         <div class="srow"><div><b>Steering style</b><div class="tiny dim">Buttons = arrow pads. Wheel = drag a steering wheel (touch or mouse). Both come with gas and brake pedals.</div></div><div class="opts" id="cs">${[['buttons', 'Buttons'], ['wheel', 'Wheel']].map(([v, l]) => `<button class="opt ${s.controls === v ? 'on' : ''}" data-cs="${v}">${l}</button>`).join('')}</div></div>
         <div class="srow"><div><b>On-screen controls</b><div class="tiny dim">Wheel, pedals and buttons on the screen. Auto shows them on touch devices only.</div></div><div class="opts" id="os">${[['auto', 'Auto'], ['on', 'Always'], ['off', 'Off']].map(([v, l]) => `<button class="opt ${s.onscreen === v ? 'on' : ''}" data-os="${v}">${l}</button>`).join('')}</div></div>
         <div class="srow"><div><b>Auto-accelerate (touch)</b><div class="tiny dim">Keep your foot down automatically; use the brake pedal to slow.</div></div><div class="opts" id="ag">${[[true, 'On'], [false, 'Off']].map(([v, l]) => `<button class="opt ${!!s.autoGas === v ? 'on' : ''}" data-ag="${v}">${l}</button>`).join('')}</div></div>
+        <div class="srow"><div><b>Camera</b><div class="tiny dim">Press V in a race (or the camera button) to switch any time.</div></div><div class="opts" id="cm">${['Chase', 'Far', 'Hood'].map((l, i) => `<button class="opt ${(s.camera | 0) === i ? 'on' : ''}" data-cm="${i}">${l}</button>`).join('')}</div></div>
         <div class="srow"><div><b>Default rival difficulty</b></div><div class="opts" id="df">${DIFFICULTIES.map((d) => `<button class="opt ${store.profile.difficulty === d.id ? 'on' : ''}" data-d="${d.id}">${d.name}</button>`).join('')}</div></div>
         <div class="srow"><div><b>Skill check</b><div class="tiny dim">Retake the calibration races to reset your rating (${classFor(store.profile.rating).name}).</div></div><button class="btn sm" data-act="retake">Retake</button></div>
         <div class="srow"><div><b>Test drive</b><div class="tiny dim">Replay the tutorial.</div></div><button class="btn sm" data-act="tut">Replay</button></div>
@@ -335,7 +336,7 @@ export const screens = {
     el.addEventListener('click', (e) => {
       const q = e.target.closest('[data-q]'); if (q) { store.updateSettings({ quality: q.dataset.q }); this.game.applyQuality(); $$('#q .opt', el).forEach((b) => b.classList.toggle('on', b === q)); this.audio.sfx('ui'); }
       const sel = (att, key, conv) => { const b = e.target.closest('[' + att + ']'); if (!b) return false; const v = b.getAttribute(att); store.updateSettings({ [key]: conv(v) }); $$('[' + att + ']', el).forEach((x) => x.classList.toggle('on', x === b)); this.audio.sfx('ui'); return true; };
-      if (sel('data-cs', 'controls', (v) => v) || sel('data-os', 'onscreen', (v) => v) || sel('data-ag', 'autoGas', (v) => v === 'true')) return;
+      if (sel('data-cs', 'controls', (v) => v) || sel('data-os', 'onscreen', (v) => v) || sel('data-ag', 'autoGas', (v) => v === 'true') || sel('data-cm', 'camera', (v) => +v)) return;
       const d = e.target.closest('[data-d]'); if (d) { store.update({ difficulty: d.dataset.d }); if (this.opts) this.opts.difficulty = d.dataset.d; $$('#df .opt', el).forEach((b) => b.classList.toggle('on', b === d)); this.audio.sfx('ui'); }
     });
     el.addEventListener('input', (e) => {

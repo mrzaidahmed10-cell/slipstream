@@ -11,6 +11,7 @@ const DRIFT_TIERS = [
   { at: 2.2, time: 1.05, power: 0.38 },
   { at: 3.6, time: 1.6, power: 0.46 },
 ];
+const GEAR_TOP = [0.26, 0.45, 0.64, 0.83, 1.0];
 const SURF_MU = { road: 1, kerb: 0.86, off: 0.62 };
 const ZONE_MU = { ice: 0.2, wet: 0.7, sand: 0.62 };
 const ZONE = {
@@ -48,7 +49,7 @@ export class Kart {
     const p = track.pointAt(-back / track.step, col ? 5.2 : -5.2);
     this.x = p.x; this.z = p.z; this.h = p.h;
     this.vx = 0; this.vz = 0; this.speed = 0; this.slip = 0;
-    this.steer = 0; this.yaw = 0; this.alpha = 0;
+    this.steer = 0; this.yaw = 0; this.alpha = 0; this.gear = 1; this.rpm = 0.16; this.shiftT = 0; this.shiftDir = 1;
     this.idx = track.locate(this.x, this.z, -1).idx;
     const loc = track.locate(this.x, this.z, this.idx);
     this.off = loc.off;
@@ -161,6 +162,32 @@ export class Race {
     this.emit('boost', { id: k.id, power });
   }
 
+  // ---------------------------------------------------------------- engine + gearbox
+  // 5-speed automatic with a torque curve. Returns the multiplier applied to drive acceleration (averages ~1,
+  // so overall pace is unchanged but you feel the gear changes: surge, dip at each shift, strong launch in 1st).
+  gearbox(k, vf, thr, dt, vmaxEff) {
+    const RATIO = GEAR_TOP; // fraction of top speed reached at redline in each gear
+    const top = Math.max(vmaxEff, 12) * 1.04;
+    let g = k.gear || 1;
+    k.shiftT = Math.max(0, (k.shiftT || 0) - dt);
+    const av = Math.max(vf, 0);
+    const n = () => clamp(av / (top * RATIO[g - 1]), 0, 1.15);
+    if (k.shiftT <= 0) {
+      if (g < RATIO.length && n() > 0.93 && thr > 0) { g++; k.shiftT = 0.2; k.shiftDir = 1; this.emit('shift', { id: k.id, gear: g, dir: 1 }); }
+      else if (g > 1 && n() < 0.46) { g--; k.shiftT = 0.12; k.shiftDir = -1; this.emit('shift', { id: k.id, gear: g, dir: -1 }); }
+    }
+    k.gear = g;
+    const nr = n();
+    // displayed / audio rpm 0..1 (idle .16, redline 1). Clutch slip at launch, rev limiter bounce at the top.
+    const target = 0.16 + 0.84 * (g === 1 ? Math.max(nr, thr * 0.5 * (av < 6 ? 1 : 0.2)) : nr) + (k.shiftT > 0.05 && k.shiftDir > 0 ? -0.18 : 0);
+    k.rpm = (k.rpm ?? 0.16) + (clamp(target, 0.14, 1) - (k.rpm ?? 0.16)) * Math.min(1, dt * (thr > 0 ? 9 : 5));
+    const torque = 0.62 + 0.38 * Math.sin(Math.PI * clamp((nr - 0.1) / 0.95, 0, 1) * 0.92 + 0.12);
+    const gearBoost = 1.22 - 0.075 * (g - 1);
+    let m = gearBoost * torque / 0.98;
+    if (k.shiftT > 0 && k.shiftDir > 0) m *= 0.22; // torque cut during an upshift
+    return m;
+  }
+
   // ---------------------------------------------------------------- kart physics
   stepKart(k, inp, dt, live) {
     const T = this.track, P = k.P;
@@ -208,7 +235,8 @@ export class Race {
 
     // --- acceleration
     let a = 0;
-    if (thr > 0 && vf < vmaxEff) a += P.accel * thr * (1 - Math.pow(Math.max(vf, 0) / vmaxEff, 2));
+    const gm = this.gearbox(k, vf, thr, dt, vmaxEff);
+    if (thr > 0 && vf < vmaxEff) a += P.accel * thr * gm * (1 - Math.pow(Math.max(vf, 0) / vmaxEff, 2));
     if (k.boostT > 0) a += 38 * (vf < vmaxEff ? 1 : 0);
     if (brk > 0) {
       if (vf > 1.5) a -= 42 * brk;
@@ -279,6 +307,7 @@ export class Race {
     const nv = vl2 + Fy * dt;
     vl2 = nv * vl2 < 0 ? nv * 0.15 : nv;
     k.vx = vf2 * nfx + vl2 * nrx; k.vz = vf2 * nfz + vl2 * nrz;
+    k.aLon = (vf2 - (k.lastVf ?? vf2)) / dt; k.lastVf = vf2;
     k.speed = vf2; k.slip = vl2; k.alpha = alpha;
 
     // --- integrate
@@ -413,6 +442,7 @@ export class Race {
     const fx = Math.sin(k.h), fz = Math.cos(k.h);
     k.itemCd = 0.35;
     k.stats.itemsUsed++;
+    const usedItem = k.item;
     switch (k.item) {
       case 'turbo': this.boost(k, 1.6, 0.5); k.item = null; break;
       case 'triple':
@@ -432,7 +462,7 @@ export class Race {
       }
       case 'shield': k.shieldT = 8; this.emit('shield', { id: k.id }); k.item = null; break;
     }
-    this.emit('item-use', { id: k.id });
+    this.emit('item-use', { id: k.id, item: usedItem });
   }
 
   hitKart(k, kind) {
