@@ -133,18 +133,22 @@ class Parts {
 const shared = {};
 function sharedMats() {
   if (shared.ready) return shared;
-  shared.carbon = new THREE.MeshStandardMaterial({ color: 0x16191f, roughness: 0.55, metalness: 0.45 });
-  shared.metal = new THREE.MeshStandardMaterial({ color: 0x9aa3ae, roughness: 0.32, metalness: 0.95 });
-  shared.chrome = new THREE.MeshStandardMaterial({ color: 0xe6ebf2, roughness: 0.08, metalness: 1.0 });
-  shared.rubber = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.92, metalness: 0.0 });
-  shared.glass = new THREE.MeshPhysicalMaterial({ color: 0x0c1626, roughness: 0.04, metalness: 0.7, transparent: true, opacity: 0.88, clearcoat: 1 });
+  shared.carbon = new THREE.MeshPhysicalMaterial({ color: 0x15171c, roughness: 0.42, metalness: 0.55, clearcoat: 0.6, clearcoatRoughness: 0.25 });
+  shared.metal = new THREE.MeshStandardMaterial({ color: 0xaab2bc, roughness: 0.28, metalness: 1 });
+  shared.rimMetal = new THREE.MeshStandardMaterial({ color: 0xc4cad3, roughness: 0.22, metalness: 1, side: THREE.DoubleSide });
+  shared.chrome = new THREE.MeshStandardMaterial({ color: 0xf2f5fa, roughness: 0.05, metalness: 1 });
+  shared.rubber = new THREE.MeshStandardMaterial({ color: 0x121316, roughness: 0.95, metalness: 0 });
+  shared.disc = new THREE.MeshStandardMaterial({ color: 0x8b919a, roughness: 0.4, metalness: 0.9 });
+  shared.glass = new THREE.MeshPhysicalMaterial({ color: 0x0b1522, roughness: 0.03, metalness: 0.55, transparent: true, opacity: 0.8, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.5 });
+  shared.lens = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.18, clearcoat: 0.3, envMapIntensity: 0.6, depthWrite: false });
   shared.lightW = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
   shared.lightR = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
   shared.lightA = new THREE.MeshBasicMaterial({ color: 0xffb020 });
-  shared.interior = new THREE.MeshStandardMaterial({ color: 0x1d1f26, roughness: 0.85 });
-  shared.dark = new THREE.MeshStandardMaterial({ color: 0x07080b, roughness: 0.7, metalness: 0.2 });
+  shared.interior = new THREE.MeshStandardMaterial({ color: 0x1d1f26, roughness: 0.85, side: THREE.DoubleSide });
+  shared.leather = new THREE.MeshStandardMaterial({ color: 0x3a2a20, roughness: 0.6, metalness: 0.05 });
+  shared.dark = new THREE.MeshStandardMaterial({ color: 0x07080b, roughness: 0.7, metalness: 0.2, side: THREE.DoubleSide });
   shared.visor = new THREE.MeshPhysicalMaterial({ color: 0x0a1220, roughness: 0.03, metalness: 0.85, clearcoat: 1 });
-  shared.bronze = new THREE.MeshStandardMaterial({ color: 0xc88a3a, roughness: 0.3, metalness: 0.95 });
+  shared.bronze = new THREE.MeshStandardMaterial({ color: 0xc88a3a, roughness: 0.3, metalness: 0.95, side: THREE.DoubleSide });
   shared.ready = true;
   return shared;
 }
@@ -154,10 +158,10 @@ function paintMats(color, accent) {
   const key = color + '|' + accent;
   if (paintCache.has(key)) return paintCache.get(key);
   const o = {
-    paint: new THREE.MeshPhysicalMaterial({ color, metalness: 0.3, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.07 }),
-    accent: new THREE.MeshPhysicalMaterial({ color: accent, metalness: 0.2, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.12 }),
+    paint: new THREE.MeshPhysicalMaterial({ color, metalness: 0.3, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.05 }),
+    accent: new THREE.MeshPhysicalMaterial({ color: accent, metalness: 0.2, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.1 }),
     suit: new THREE.MeshStandardMaterial({ color: accent, roughness: 0.7 }),
-    helmet: new THREE.MeshPhysicalMaterial({ color, metalness: 0.25, roughness: 0.25, clearcoat: 1 }),
+    helmet: new THREE.MeshPhysicalMaterial({ color, metalness: 0.3, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.04 }),
     stripe: new THREE.MeshStandardMaterial({ color: accent, roughness: 0.4, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   };
   paintCache.set(key, o);
@@ -180,55 +184,331 @@ function numberTexture(n, bg, fg) {
 }
 
 // ============================================================ wheels
+// Wheel axis is +X (outboard for the right-hand wheel). Left wheels are mirrored by the caller.
 const wheelCache = new Map();
-function wheelBlueprint(R, w, rimKind = 'sport') {
-  const key = [R, w, rimKind].join('|');
+const _basis = new THREE.Matrix4().makeBasis(new V3(0, 1, 0), new V3(0, 0, 1), new V3(1, 0, 0)); // shape x->radial(Y), y->tangent(Z), depth->axle(X)
+function latheX(profile, seg = 40) { return lathe(profile, seg).rotateZ(-PI / 2); } // profile [r, axial]
+function spokeGeo(r0, r1, w0, w1, depth) {
+  const s = new THREE.Shape();
+  s.moveTo(r0, -w0 / 2); s.lineTo(r1, -w1 / 2); s.lineTo(r1, w1 / 2); s.lineTo(r0, w0 / 2); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: depth * 0.25, bevelSize: Math.min(w0, w1) * 0.12, bevelSegments: 2, curveSegments: 2 });
+  g.translate(0, 0, -depth / 2);
+  return g.applyMatrix4(_basis);
+}
+const rotX = (a) => new THREE.Matrix4().makeRotationX(a);
+
+function wheelBlueprint(R, w, kind = 'sport') {
+  const key = [R, w, kind].join('|');
   if (wheelCache.has(key)) return wheelCache.get(key);
-  const rimR = R * 0.62;
-  // tyre
-  const prof = [
-    [rimR, -w / 2], [R - 0.07, -w / 2], [R - 0.025, -w / 2 + 0.035], [R - 0.004, -w / 2 + 0.1],
-    [R, -w * 0.3], [R, w * 0.3],
-    [R - 0.004, w / 2 - 0.1], [R - 0.025, w / 2 - 0.035], [R - 0.07, w / 2], [rimR, w / 2],
-  ];
-  const tire = lathe(prof, 36); tire.rotateZ(PI / 2);
-  // tread blocks: shallow ridges
-  const ridges = [];
-  const nBlocks = 22;
-  for (let i = 0; i < nBlocks; i++) {
-    const a = (i / nBlocks) * PI * 2;
-    const b = new THREE.BoxGeometry(w * 0.82, 0.018, 0.05);
-    const m = new THREE.Matrix4().compose(new V3(0, Math.cos(a) * (R + 0.004), Math.sin(a) * (R + 0.004)), new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), -a), new V3(1, 1, 1));
-    ridges.push({ geo: b, matrix: m });
+  const rimR = R * (kind === 'kart' ? 0.58 : kind === 'classic' ? 0.66 : kind === 'rally' ? 0.64 : 0.7);
+  const s = R - rimR;
+  const hw = w / 2;
+  // tyre: bulged sidewall, rounded shoulder
+  const half = [[rimR * 0.97, 0.9], [rimR + s * 0.2, 0.98], [rimR + s * 0.55, 1.0], [R - s * 0.2, 0.92], [R - s * 0.05, 0.76], [R, 0.5]];
+  const prof = [...half.map(([r, k]) => [r, -hw * k * 0.98]), ...half.slice().reverse().map(([r, k]) => [r, hw * k * 0.98])];
+  const tireP = new Parts();
+  tireP.add('t', latheX(prof, 44));
+  // tread
+  const n = kind === 'rally' ? 22 : kind === 'kart' ? 0 : 30;
+  const th = kind === 'rally' ? 0.034 : 0.014;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * PI * 2;
+    for (const sd of [-1, 1]) {
+      const b = new THREE.BoxGeometry(w * (kind === 'rally' ? 0.3 : 0.4), th, kind === 'rally' ? 0.09 : 0.035);
+      const q = new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), a).multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), sd * 0.6));
+      tireP.add('t', b, new THREE.Matrix4().compose(new V3(sd * w * (kind === 'rally' ? 0.2 : 0.2), Math.cos(a) * (R + th * 0.3), Math.sin(a) * (R + th * 0.3)), q, new V3(1, 1, 1)));
+    }
   }
-  const rimParts = new Parts();
-  // barrel + lip
-  const barrel = lathe([[rimR * 0.2, w * 0.28], [rimR * 0.96, w * 0.36], [rimR, w * 0.42], [rimR * 0.98, w * 0.46], [rimR * 0.9, w * 0.2], [rimR * 0.9, -w * 0.3], [rimR * 0.2, -w * 0.28]], 28);
-  barrel.rotateZ(PI / 2);
-  rimParts.add('rim', barrel);
-  const spokes = rimKind === 'rally' ? 6 : 5;
-  for (let i = 0; i < spokes; i++) {
-    const a = (i / spokes) * PI * 2;
-    const sp = new THREE.BoxGeometry(w * 0.18, rimR * 0.86, rimR * 0.2);
-    rimParts.add('rim', sp, new THREE.Matrix4().compose(new V3(w * 0.34, Math.cos(a) * rimR * 0.5, Math.sin(a) * rimR * 0.5), new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), -a), new V3(1, 1, 1)));
+  if (kind === 'kart') for (const sd of [-1, 1]) tireP.add('t', latheX([[R - 0.004, sd * w * 0.12 - 0.012], [R + 0.012, sd * w * 0.12 - 0.008], [R + 0.012, sd * w * 0.12 + 0.008], [R - 0.004, sd * w * 0.12 + 0.012]], 44)); // slick grooves
+  // sidewall ring (lettering band)
+  for (const sd of [-1, 1]) tireP.add('t', latheX([[rimR + s * 0.45, sd * hw * 0.99], [rimR + s * 0.62, sd * hw * 0.995], [rimR + s * 0.62, sd * hw * 1.0 + sd * 0.006], [rimR + s * 0.45, sd * hw * 1.0 + sd * 0.006]], 44));
+
+  const rp = new Parts();
+  // barrel with lips (double-sided material)
+  rp.add('rim', latheX([[rimR * 1.03, -hw * 0.5], [rimR * 1.0, -hw * 0.46], [rimR * 0.9, -hw * 0.4], [rimR * 0.9, hw * 0.4], [rimR * 1.0, hw * 0.46], [rimR * 1.03, hw * 0.5], [rimR * 1.0, hw * 0.52]], 40));
+  const xf = hw * 0.34; // face plane of the spokes
+  const hubR = rimR * (kind === 'classic' ? 0.3 : 0.2);
+  if (kind === 'classic') {
+    // retro steel wheel: dished disc, trim ring, chrome hubcap, bolt ring
+    rp.add('rim', latheX([[rimR * 0.9, hw * 0.1], [rimR * 0.82, hw * 0.3], [rimR * 0.4, hw * 0.34], [rimR * 0.34, hw * 0.4], [0.001, hw * 0.4]], 36));
+    rp.add('rim', latheX([[rimR * 0.96, hw * 0.46], [rimR * 0.96, hw * 0.5], [rimR * 0.9, hw * 0.5], [rimR * 0.9, hw * 0.46]], 36));
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * PI * 2; rp.add('hub', new THREE.BoxGeometry(0.02, rimR * 0.2, rimR * 0.06), new THREE.Matrix4().compose(new V3(hw * 0.345, Math.cos(a) * rimR * 0.62, Math.sin(a) * rimR * 0.62), new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), a), new V3(1, 1, 1))); }
+    rp.add('hub', latheX([[0.001, hw * 0.62], [hubR * 0.7, hw * 0.58], [hubR, hw * 0.46], [hubR * 1.05, hw * 0.4], [0.001, hw * 0.4]], 28));
+  } else {
+    const cfg = kind === 'kart' ? { n: 5, w0: rimR * 0.34, w1: rimR * 0.5, dep: hw * 0.3, twin: false }
+      : kind === 'rally' ? { n: 6, w0: rimR * 0.26, w1: rimR * 0.46, dep: hw * 0.3, twin: false }
+        : { n: 5, w0: rimR * 0.13, w1: rimR * 0.22, dep: hw * 0.2, twin: true };
+    for (let i = 0; i < cfg.n; i++) {
+      const a = (i / cfg.n) * PI * 2;
+      if (cfg.twin) {
+        for (const o of [-1, 1]) {
+          const g = spokeGeo(hubR * 1.1, rimR * 0.93, cfg.w0, cfg.w1, cfg.dep).applyMatrix4(new THREE.Matrix4().makeTranslation(0, 0, 0));
+          rp.add('rim', g, rotX(a + o * 0.12).setPosition(xf, 0, 0));
+        }
+      } else rp.add('rim', spokeGeo(hubR * 1.1, rimR * 0.93, cfg.w0, cfg.w1, cfg.dep), rotX(a).setPosition(xf, 0, 0));
+    }
+    rp.add('rim', latheX([[hubR * 1.5, hw * 0.3], [hubR * 1.35, hw * 0.42], [hubR * 0.9, hw * 0.46], [0.001, hw * 0.46]], 24));
+    rp.add('hub', latheX([[0.001, hw * 0.56], [hubR * 0.8, hw * 0.52], [hubR, hw * 0.44], [0.001, hw * 0.44]], 24));
+    for (let i = 0; i < 5; i++) { const a = (i / 5) * PI * 2 + 0.3; rp.add('rim', cyl(0.014, 0.014, 0.03, 6).rotateZ(PI / 2), M([hw * 0.46, Math.cos(a) * hubR * 1.15, Math.sin(a) * hubR * 1.15])); }
   }
-  rimParts.add('hub', cyl(rimR * 0.2, rimR * 0.2, w * 0.1, 12).rotateZ(PI / 2), M([w * 0.4, 0, 0]));
-  rimParts.add('disc', cyl(rimR * 0.78, rimR * 0.78, 0.025, 28).rotateZ(PI / 2), M([-w * 0.12, 0, 0]));
-  rimParts.add('disc', rbox(0.05, rimR * 0.34, rimR * 0.46, 0.012), M([-w * 0.12, rimR * 0.64, 0]));
-  const rp = rimParts.build();
-  const bp = { tire: mergeGeometries([tire, ...ridges.map(({ geo, matrix }) => { const g = geo.clone().applyMatrix4(matrix); return g.index ? g.toNonIndexed() : g; }).map((g) => { for (const n of Object.keys(g.attributes)) if (n !== 'position' && n !== 'normal') g.deleteAttribute(n); return g; })].map((g) => { let x = g.index ? g.toNonIndexed() : g; for (const n of Object.keys(x.attributes)) if (n !== 'position' && n !== 'normal') x.deleteAttribute(n); return x; }), false), rim: rp.rim, hub: rp.hub, disc: rp.disc, R, w, rimKind };
-  wheelCache.set(key, bp);
-  return bp;
+  // brake disc with drilled slots + hat; caliper is static (added to the pivot)
+  const dx = -hw * 0.1;
+  rp.add('disc', latheX([[rimR * 0.35, dx - 0.015], [rimR * 0.8, dx - 0.015], [rimR * 0.8, dx + 0.015], [rimR * 0.35, dx + 0.015]], 36));
+  rp.add('disc', latheX([[0.001, dx + 0.03], [rimR * 0.36, dx + 0.03], [rimR * 0.36, dx - 0.015], [0.001, dx - 0.015]], 24));
+  for (let i = 0; i < 22; i++) { const a = (i / 22) * PI * 2; rp.add('dark', new THREE.BoxGeometry(0.004, rimR * 0.34, 0.012), new THREE.Matrix4().compose(new V3(dx + 0.016, Math.cos(a) * rimR * 0.6, Math.sin(a) * rimR * 0.6), new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), a), new V3(1, 1, 1))); }
+  const cp = new Parts();
+  for (const side of [1, -1]) {
+    // caliper sits behind the face at the rear-top quadrant (pivot frame, +x outboard for side=+1)
+    const cx = side * dx, a = 2.2;
+    const pos = [cx, Math.sin(a) * rimR * 0.58, Math.cos(a) * rimR * 0.58];
+    cp.add('cal' + side, rbox(0.075, rimR * 0.3, rimR * 0.36, 0.02), new THREE.Matrix4().compose(new V3(...pos), new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), a - PI / 2), new V3(1, 1, 1)));
+  }
+  const rb = rp.build();
+  const out = { tire: tireP.build().t, rim: rb.rim, hub: rb.hub, disc: rb.disc, dark: rb.dark, cal: cp.build(), R, w, rimKind: kind };
+  wheelCache.set(key, out);
+  return out;
 }
 
-function makeWheel(bp, M_, rimMat) {
+function makeWheel(bp, M_, rimMat, S) {
   const spin = new THREE.Group();
   const tire = new THREE.Mesh(bp.tire, M_.rubber); tire.castShadow = true;
-  const rim = new THREE.Mesh(bp.rim, rimMat);
-  const hub = new THREE.Mesh(bp.hub, M_.accent);
-  const disc = new THREE.Mesh(bp.disc, M_.carbon);
-  spin.add(tire, rim, hub, disc);
+  spin.add(tire, new THREE.Mesh(bp.rim, rimMat), new THREE.Mesh(bp.hub, M_.accent), new THREE.Mesh(bp.disc, S.disc), new THREE.Mesh(bp.dark, S.carbon));
   return spin;
+}
+
+// ============================================================ loft kit (smooth lofted bodies + implicit surface queries)
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+// monotone cubic through [z, v] control points -> f(z)
+function curve(pts) {
+  const n = pts.length, xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), d = [], m = [];
+  for (let i = 0; i < n - 1; i++) d[i] = (ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]);
+  m[0] = d[0]; m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) { m[i] = m[i + 1] = 0; continue; }
+    const a = m[i] / d[i], b = m[i + 1] / d[i], s = a * a + b * b;
+    if (s > 9) { const t = 3 / Math.sqrt(s); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i]; }
+  }
+  return (z) => {
+    if (z <= xs[0]) return ys[0]; if (z >= xs[n - 1]) return ys[n - 1];
+    let i = 0; while (z > xs[i + 1]) i++;
+    const h = xs[i + 1] - xs[i], t = (z - xs[i]) / h, t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h * m[i + 1];
+  };
+}
+const fn = (v) => (typeof v === 'function' ? v : () => v);
+
+// A body lofted along Z. Cross-section is a superellipse (|x/w|^n + |y/h|^n = 1) with separate top/bottom exponents.
+class Loft {
+  constructor(o) {
+    this.z0 = o.z0; this.z1 = o.z1;
+    this.top = fn(o.top); this.bot = fn(o.bot); this.hw = fn(o.hw); this.cx = fn(o.cx ?? 0);
+    this.nt = fn(o.nTop ?? 2.6); this.nb = fn(o.nBot ?? 4);
+    this.r0 = o.r0 ?? 0.3; this.r1 = o.r1 ?? 0.3; this.ew = o.ew ?? 0.5; this.eh = o.eh ?? 0.4;
+    this.cap0 = !!o.cap0; this.cap1 = !!o.cap1;
+  }
+  prof(z) {
+    let f = 1; const d0 = z - this.z0, d1 = this.z1 - z;
+    if (d0 < this.r0) { const u = 1 - d0 / this.r0; f = Math.sqrt(Math.max(0, 1 - u * u)); }
+    else if (d1 < this.r1) { const u = 1 - d1 / this.r1; f = Math.sqrt(Math.max(0, 1 - u * u)); }
+    const top = this.top(z), bot = this.bot(z);
+    return { xc: this.cx(z), w: this.hw(z) * Math.pow(f, this.ew), yc: (top + bot) / 2, hh: ((top - bot) / 2) * Math.pow(f, this.eh), nt: this.nt(z), nb: this.nb(z) };
+  }
+  F(x, y, z) {
+    if (z <= this.z0 || z >= this.z1) return 1;
+    const p = this.prof(z); if (p.w < 1e-4 || p.hh < 1e-4) return 1;
+    const sy = (y - p.yc) / p.hh, n = sy >= 0 ? p.nt : p.nb;
+    return Math.pow(Math.abs((x - p.xc) / p.w), n) + Math.pow(Math.abs(sy), n) - 1;
+  }
+  at(z, th, off = 0) {
+    const p = this.prof(z), c = Math.cos(th), s = Math.sin(th), n = s >= 0 ? p.nt : p.nb;
+    const P = new V3(p.xc + p.w * Math.sign(c) * Math.pow(Math.abs(c), 2 / n), p.yc + p.hh * Math.sign(s) * Math.pow(Math.abs(s), 2 / n), z);
+    return off ? P.addScaledVector(this.normal(P), off) : P;
+  }
+  normal(P) {
+    const e = 0.004;
+    return new V3(this.F(P.x + e, P.y, P.z) - this.F(P.x - e, P.y, P.z), this.F(P.x, P.y + e, P.z) - this.F(P.x, P.y - e, P.z), this.F(P.x, P.y, P.z + e) - this.F(P.x, P.y, P.z - e)).normalize();
+  }
+  // first surface hit along an axis. 'x': (a=z,b=y), 'y': (a=x,b=z), 'z': (a=x,b=y). dir: +1/-1 = which side the ray comes from.
+  hit(axis, a, b, dir = 1) {
+    let P;
+    const bis = (lo, hi, mk) => { for (let i = 0; i < 26; i++) { const m = (lo + hi) / 2; if (this.F(...mk(m)) < 0) lo = m; else hi = m; } return (lo + hi) / 2; };
+    if (axis === 'x') {
+      const z = a, y = b, p = this.prof(z), xc = p.xc;
+      if (this.F(xc, y, z) >= 0) return null;
+      const t = bis(0, p.w * 1.3 + 0.05, (m) => [xc + dir * m, y, z]); P = new V3(xc + dir * t, y, z);
+    } else if (axis === 'y') {
+      const x = a, z = b, p = this.prof(z);
+      if (this.F(x, p.yc, z) >= 0) return null;
+      const t = bis(0, p.hh * 1.3 + 0.05, (m) => [x, p.yc + dir * m, z]); P = new V3(x, p.yc + dir * t, z);
+    } else {
+      const x = a, y = b, e = dir > 0 ? this.z1 : this.z0; let zo = e + dir * 0.02, zi = null;
+      for (let k = 0; k < 400; k++) { const z = e - dir * k * 0.01; if (this.F(x, y, z) < 0) { zi = z; break; } zo = z; }
+      if (zi === null) return null;
+      let lo = zi, hi = zo; for (let i = 0; i < 26; i++) { const m = (lo + hi) / 2; if (this.F(x, y, m) < 0) lo = m; else hi = m; }
+      P = new V3(x, y, (lo + hi) / 2);
+    }
+    return { p: P, n: this.normal(P) };
+  }
+  geometry({ nz = 100, nr = 48, deform = null, split = null } = {}) {
+    const pos = [], inf = [];
+    for (let i = 0; i <= nz; i++) {
+      const z = this.z0 + (this.z1 - this.z0) * (0.5 - 0.5 * Math.cos(PI * i / nz)), p = this.prof(z);
+      for (let j = 0; j < nr; j++) {
+        const th = (j / nr) * PI * 2, c = Math.cos(th), s = Math.sin(th), n = s >= 0 ? p.nt : p.nb;
+        const sx = Math.sign(c) * Math.pow(Math.abs(c), 2 / n), sy = Math.sign(s) * Math.pow(Math.abs(s), 2 / n);
+        let v = [p.xc + p.w * sx, p.yc + p.hh * sy, z];
+        if (deform) v = deform(v[0], v[1], v[2], { sx, sy, th, i, j });
+        pos.push(...v); inf.push(split ? split(v[0], v[1], v[2], { sx, sy, th }) : 0);
+      }
+    }
+    const build = (alt) => {
+      const idx = [];
+      for (let i = 0; i < nz; i++) for (let j = 0; j < nr; j++) {
+        const a = i * nr + j, b = i * nr + (j + 1) % nr, c = (i + 1) * nr + j, d = (i + 1) * nr + (j + 1) % nr;
+        for (const t of [[a, b, c], [b, d, c]]) {
+          const cnt = t.reduce((k, v) => k + (inf[v] > 0.5 ? 1 : 0), 0);
+          const isAlt = cnt >= 2;
+          if (isAlt === alt) idx.push(...t);
+        }
+      }
+      if (!idx.length) return null;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setIndex(idx); g.computeVertexNormals();
+      // orientation: the side vertex (j=0) must point +x outward
+      const mid = Math.floor(nz / 2) * nr, nx = g.attributes.normal.getX(mid);
+      if (nx * (pos[mid * 3] - this.cx(pos[mid * 3 + 2])) < 0) { for (let k = 0; k < idx.length; k += 3) { const t = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = t; } g.setIndex(idx); g.computeVertexNormals(); }
+      return g;
+    };
+    const main = build(false);
+    return { main, alt: split ? build(true) : null };
+  }
+}
+
+// carve wheel arches (vertical push of the lower hull) -- list of {z, y, r, xIn}
+function archDeform(list, extra = null) {
+  return (x, y, z, info) => {
+    for (const a of list) {
+      const dz = z - a.z;
+      if (Math.abs(dz) < a.r) {
+        const ay = a.y + Math.sqrt(a.r * a.r - dz * dz), m = sstep(a.xIn - 0.07, a.xIn, Math.abs(x));
+        if (y < ay) y += (ay - y) * m;
+      }
+    }
+    return extra ? extra(x, y, z, info) : [x, y, z];
+  };
+}
+// dark half-pipe liner + trim lip for a wheel arch
+function archLiner(P, side, a, x0, x1) {
+  const len = Math.abs(x1 - x0);
+  P.add('dark', new THREE.CylinderGeometry(a.r - 0.012, a.r - 0.012, len, 28, 1, true, -0.2, PI + 0.4).rotateZ(PI / 2), M([side * (x0 + x1) / 2, a.y, a.z], [0, 0, 0]));
+}
+function tube(pts, r, seg = 40, rad = 8) {
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => (p.isVector3 ? p : new V3(...p))), false, 'centripetal'), seg, r, rad, false);
+}
+// thin ribbon laid on a loft surface through hits: pts [[a,b],...] in the axis plane
+function ribbon(P, key, loft, axis, pts, w, dir = 1, off = 0.004) {
+  const hs = pts.map(([a, b]) => loft.hit(axis, a, b, dir)).filter(Boolean);
+  if (hs.length < 2) return;
+  const pos = [], idx = [];
+  hs.forEach((h, i) => {
+    const t = (hs[Math.min(hs.length - 1, i + 1)].p.clone().sub(hs[Math.max(0, i - 1)].p)).normalize();
+    const side = new V3().crossVectors(t, h.n).normalize().multiplyScalar(w / 2);
+    const c = h.p.clone().addScaledVector(h.n, off);
+    pos.push(...c.clone().add(side).toArray(), ...c.clone().sub(side).toArray());
+  });
+  for (let i = 0; i < hs.length - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  // face outward
+  if (g.attributes.normal.getX(0) * hs[0].n.x + g.attributes.normal.getY(0) * hs[0].n.y + g.attributes.normal.getZ(0) * hs[0].n.z < 0) { for (let k = 0; k < idx.length; k += 3) { const t = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = t; } g.setIndex(idx); g.computeVertexNormals(); }
+  P.add(key, g);
+}
+// filled patch in loft parameter space (z, theta)
+function fillPatch(P, key, loft, z0, z1, t0, t1, off = 0.008, nz = 16, nt = 12) {
+  const pos = [], idx = [];
+  for (let i = 0; i <= nz; i++) for (let j = 0; j <= nt; j++) pos.push(...loft.at(lerp(z0, z1, i / nz), lerp(t0, t1, j / nt), off).toArray());
+  for (let i = 0; i < nz; i++) for (let j = 0; j < nt; j++) { const a = i * (nt + 1) + j, b = a + 1, c = a + nt + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const mid = loft.at(lerp(z0, z1, 0.5), lerp(t0, t1, 0.5), 0), k = (Math.floor(nz / 2) * (nt + 1) + Math.floor(nt / 2));
+  const nrm = new V3(g.attributes.normal.getX(k), g.attributes.normal.getY(k), g.attributes.normal.getZ(k));
+  if (nrm.dot(loft.normal(mid)) < 0) { for (let q = 0; q < idx.length; q += 3) { const t = idx[q + 1]; idx[q + 1] = idx[q + 2]; idx[q + 2] = t; } g.setIndex(idx); g.computeVertexNormals(); }
+  P.add(key, g);
+}
+// tube following loft-parameter points [[z,theta],...]
+function railOn(P, key, loft, pts, r, off = 0.0) { P.add(key, tube(pts.map(([z, t]) => loft.at(z, t, off)), r, pts.length * 8, 8)); }
+
+// ---- flush fittings placed on the hull
+const hitZ = (hull, x, y, side) => hull.hit('z', x, y, side === 'front' ? 1 : -1);
+function onSurface(h, off = -0.012, roll = 0) {
+  const n = h.n.clone().normalize();
+  let x = new V3().crossVectors(new V3(0, 1, 0), n);
+  if (x.lengthSq() < 1e-6) x.set(1, 0, 0);
+  x.normalize();
+  const y = new V3().crossVectors(n, x);
+  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, n));
+  if (roll) q.multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), roll));
+  return new THREE.Matrix4().compose(h.p.clone().addScaledVector(n, off), q, new V3(1, 1, 1));
+}
+// round retro headlamp: chrome bezel ring, reflector bowl, bulb, clear lens
+function lampRound(P, hull, x, y, side, r, key = 'lightW', bezel = 'chrome') {
+  const h = hitZ(hull, x, y, side); if (!h) return;
+  const m = onSurface(h, -0.03);
+  P.add(bezel, latheZ([[r * 1.0, 0.0], [r * 1.24, 0.0], [r * 1.26, 0.04], [r * 1.18, 0.075], [r * 1.0, 0.07]]), m);
+  P.add(key, cyl(r * 0.96, r * 0.96, 0.02, 24).rotateX(PI / 2).translate(0, 0, 0.03), m);
+  P.add('chrome', new THREE.TorusGeometry(r * 0.55, r * 0.07, 6, 20).translate(0, 0, 0.045), m);
+  P.add(key, new THREE.SphereGeometry(r * 0.38, 14, 10).translate(0, 0, 0.05), m);
+  P.add('lens', new THREE.SphereGeometry(r * 1.02, 22, 10, 0, PI * 2, 0, PI / 2).scale(1, 1, 0.3).translate(0, 0, 0.065), m);
+}
+function latheZ(profile, seg = 28) { return lathe(profile, seg).rotateX(PI / 2); } // profile [r, z]
+// modern lamp: dark housing, bright strip, clear lens cover
+function lampBar(P, hull, x, y, side, w, h, key, roll = 0, off = -0.02) {
+  const hit = hitZ(hull, x, y, side); if (!hit) return;
+  const m = onSurface(hit, off, roll);
+  P.add('dark', rbox(w * 1.12, h * 1.5, 0.07, Math.min(0.03, h * 0.3)).translate(0, 0, 0.034), m);
+  P.add(key, rbox(w * 0.94, h * 0.9, 0.05, Math.min(0.02, h * 0.2)).translate(0, 0.0, 0.052), m);
+  P.add('chrome', rbox(w * 0.2, h * 0.7, 0.03, 0.008).translate(-w * 0.32, 0, 0.056), m);
+  P.add('lens', rbox(w * 1.04, h * 1.3, 0.025, Math.min(0.02, h * 0.25)).translate(0, 0, 0.072), m);
+}
+function tailCluster(P, hull, x, y, side, w, h, roll = 0) {
+  const hit = hitZ(hull, x, y, side); if (!hit) return;
+  const m = onSurface(hit, -0.02, roll);
+  P.add('dark', rbox(w * 1.1, h * 1.4, 0.07, Math.min(0.03, h * 0.3)).translate(0, 0, 0.034), m);
+  P.add('lightR', rbox(w * 0.64, h * 0.8, 0.04, 0.012).translate(w * 0.17 * Math.sign(x || 1) * -1, 0, 0.052), m);
+  P.add('lightA', rbox(w * 0.22, h * 0.8, 0.04, 0.01).translate(w * 0.38 * Math.sign(x || 1), 0, 0.052), m);
+  P.add('lens', rbox(w * 1.04, h * 1.2, 0.02, 0.012).translate(0, 0, 0.07), m);
+}
+function plate(P, hull, x, y, side, w, h, key, d = 0.06, off = -0.02) {
+  const hit = hitZ(hull, x, y, side); if (!hit) return null;
+  P.add(key, rbox(w, h, d, Math.min(0.02, h * 0.3)).translate(0, 0, d / 2 + 0.002), onSurface(hit, off));
+  return hit;
+}
+function slats(P, hull, x, y, side, w, n, gap, key = 'carbon', vertical = false) {
+  for (let i = 0; i < n; i++) {
+    const hit = vertical ? hitZ(hull, x + (i - (n - 1) / 2) * gap, y, side) : hitZ(hull, x, y + i * gap, side); if (!hit) continue;
+    P.add(key, vertical ? rbox(0.014, w, 0.03, 0.005).translate(0, 0, 0.05) : rbox(w, 0.014, 0.03, 0.005).translate(0, 0, 0.05), onSurface(hit, -0.002));
+  }
+}
+function mirrorAt(P, s, x, y, z, key = 'paint') {
+  P.add('carbon', rbox(0.1, 0.035, 0.035, 0.012), limbMatrix([s * (x - 0.1), y - 0.02, z], [s * x, y, z]));
+  P.add(key, ellipsoid(0.07, 0.055, 0.1, 18, 12), M([s * (x + 0.04), y + 0.01, z - 0.01]));
+  P.add('glass', rbox(0.012, 0.075, 0.13, 0.004), M([s * (x + 0.04), y + 0.01, z - 0.045 + 0.04], [0, s * 0.35, 0]).setPosition(s * (x + 0.04), y + 0.01, z - 0.012));
+}
+// chrome/carbon bumper bar wrapping the hull plan (sampled from the hull front/back)
+function bumperBar(P, hull, side, y, r, key = 'chrome', inset = 0.03, xmax = 0.9) {
+  const pts = [];
+  for (let k = -6; k <= 6; k++) {
+    const x = (k / 6) * xmax, h = hitZ(hull, x, y, side); if (!h) continue;
+    pts.push(h.p.clone().addScaledVector(h.n, r - inset));
+  }
+  if (pts.length < 3) return;
+  P.add(key, tube(pts, r, 36, 8));
+  for (const p of [pts[0], pts[pts.length - 1]]) P.add(key, new THREE.SphereGeometry(r, 10, 8), new THREE.Matrix4().makeTranslation(p.x, p.y, p.z));
+}
+function exhaustTip(P, x, y, z, r, key = 'chrome') {
+  P.add(key, latheZ([[r * 0.8, -0.1], [r, -0.1], [r * 1.05, 0.12], [r * 0.9, 0.14], [r * 0.85, 0.1], [r * 0.82, -0.1]]).scale(1, 1, -1), M([x, y, z + 0.0]));
+  P.add('dark', new THREE.CircleGeometry(r * 0.85, 16).rotateY(PI), M([x, y, z - 0.1]));
 }
 
 // ============================================================ blueprint cache
@@ -252,25 +532,29 @@ function kartBlueprint(look) {
     P.add('metal', cyl(0.018, 0.018, 0.55, 6), limbMatrix([s * 0.18, 0.34, zf + 0.12], [s * xf, Rf + 0.02, zf]));
     P.add('metal', cyl(0.02, 0.02, 0.4, 6), limbMatrix([s * 0.25, 0.4, 0.55], [s * 0.18, 0.28, zf]));
   }
-  // side pods
+  // side pods (lofted) with intake and accent flash
   const podX = W / 2 - 0.46;
-  const podGeo = new THREE.CapsuleGeometry(0.25, 1.15 + (nose - 1) * 0.2, 8, 18);
-  for (const s of [-1, 1]) {
-    P.add('paint', podGeo, M([s * podX, 0.5, 0.15 + (nose - 1) * 0.1], [PI / 2, 0, 0], [1.0, 1, 0.8]));
-    P.add('dark', rbox(0.26, 0.2, 0.06, 0.03), M([s * podX, 0.5, 0.75 + (nose - 1) * 0.2]));
-    P.add('accent', rbox(0.06, 0.12, 0.8, 0.03), M([s * (podX + 0.22), 0.5, 0.15]));
+  const pz1 = 0.75 + (nose - 1) * 0.2;
+  for (const sd of [-1, 1]) {
+    const pod = new Loft({ z0: -0.6, z1: pz1, cx: sd * podX, top: curve([[-0.6, 0.66], [0.2, 0.72], [pz1, 0.58]]), bot: 0.3, hw: curve([[-0.6, 0.2], [0.1, 0.25], [pz1, 0.17]]), nTop: 2.4, nBot: 3.5, r0: 0.25, r1: 0.3, ew: 0.5, eh: 0.4 });
+    P.add('paint', pod.geometry({ nz: 40, nr: 32 }).main);
+    plate(P, pod, sd * podX, 0.46, 'front', 0.2, 0.14, 'dark', 0.03);
+    ribbon(P, 'accent', pod, 'x', Array.from({ length: 8 }, (_, k) => [lerp(-0.4, 0.55, k / 7), 0.5]), 0.06, sd, 0.004);
   }
-  // nose
-  P.add('paint', ellipsoid(0.34 + W * 0.1, 0.23, 0.95 * nose, 28, 18), M([0, 0.5, 0.88 + (nose - 1) * 0.28]));
-  P.add('chrome', new THREE.TorusGeometry(0.34 + W * 0.1, 0.035, 8, 24, PI).rotateX(PI / 2).rotateY(PI), M([0, 0.4, frontZ - 0.12]));
-  for (const s of [-1, 1]) P.add('lightW', new THREE.CircleGeometry(0.075, 14), M([s * 0.2, 0.56, frontZ - 0.15 - 0.002], [0, 0, 0]));
+  // nose cone (lofted) with lamps and a wrap-around bumper tube
+  const nz1 = frontZ + 0.04;
+  const noseL = new Loft({ z0: 0.1, z1: nz1, top: curve([[0.1, 0.66], [0.7, 0.64], [nz1 * 0.8, 0.54], [nz1, 0.44]]), bot: 0.34, hw: curve([[0.1, 0.3 + W * 0.08], [0.8, 0.31 + W * 0.07], [nz1, 0.13]]), nTop: 2.5, nBot: 3.5, r0: 0.2, r1: 0.32, ew: 0.6, eh: 0.4 });
+  P.add('paint', noseL.geometry({ nz: 40, nr: 36 }).main);
+  for (const s of [-1, 1]) {
+    lampRound(P, noseL, s * 0.2, 0.5, 'front', 0.07, 'lightW', 'carbon');
+  }
+  bumperBar(P, noseL, 'front', 0.39, 0.03, 'carbon', 0.02, 0.28);
+  plate(P, noseL, 0, 0.47, 'front', 0.16, 0.05, 'dark', 0.03);
   // front wing
   P.add('accent', rbox(W * 0.86, 0.035, 0.3, 0.015), M([0, 0.27, frontZ + 0.06], [0.08, 0, 0]));
   for (const s of [-1, 1]) P.add('paint', rbox(0.035, 0.18, 0.38, 0.015), M([s * W * 0.43, 0.3, frontZ + 0.05]));
   // cockpit
-  P.add('interior', rbox(0.62, 0.14, 0.72, 0.05), M([0, 0.46, -0.32]));
-  P.add('interior', rbox(0.64, 0.58, 0.14, 0.06), M([0, 0.8, -0.67], [-0.18, 0, 0]));
-  P.add('accent', rbox(0.5, 0.06, 0.02, 0.01), M([0, 0.98, -0.58], [-0.18, 0, 0]));
+  seat(P, 0, 0.4, -0.6, 0.56, -0.2);
   // pedals
   P.add('metal', rbox(0.1, 0.02, 0.1, 0.01), M([-0.1, 0.55, 0.66], [-0.5, 0, 0]));
   P.add('metal', rbox(0.1, 0.02, 0.1, 0.01), M([0.1, 0.55, 0.66], [-0.5, 0, 0]));
@@ -343,8 +627,8 @@ function kartBlueprint(look) {
     ],
     head: { pos: [0, 1.22, -0.34], helmetR: 0.2 },
     steeringWheel: { pos: [0, 0.92, 0.36], tilt: -1.0, r: 0.14 },
-    exhaust: ex, numberSpot: { pos: [0, 0.724, 0.95 + (nose - 1) * 0.28], rot: -0.12, size: 0.3 },
-    stripeLines: kartStripes(W, nose), rimKind: 'sport', ride: 0,
+    exhaust: ex, numberSpot: { pos: [0, noseL.top(0.75) + 0.014, 0.75], rot: -0.06, size: 0.3 },
+    stripeLines: [Array.from({ length: 12 }, (_, i) => { const z = lerp(0.3, nz1 - 0.2, i / 11); return [z, noseL.top(z) + 0.012]; })], rimKind: 'kart', ride: 0,
   };
 }
 
@@ -361,17 +645,7 @@ function kartStripes(W, nose) {
 }
 
 // ---------------------------------------------------------------- cars
-function carCommon(P, o) {
-  const { W, wheelX, wheelZf, wheelZr, Rw } = o;
-  // wheel arch shadows + dark wells
-  for (const s of [-1, 1]) {
-    for (const z of [wheelZf, wheelZr]) {
-      P.add('dark', new THREE.CylinderGeometry(Rw * 1.18, Rw * 1.18, 0.02, 20).rotateZ(PI / 2), M([s * (W / 2 - 0.01), Rw + 0.04, z]));
-      P.add('dark', new THREE.CylinderGeometry(Rw * 1.1, Rw * 1.1, W * 0.5, 20).rotateZ(PI / 2), M([s * (W / 2 - W * 0.26), Rw + 0.02, z]));
-    }
-    // sill + mirror
-  }
-}
+function carCommon() { /* wheel wells are carved into the hull and lined per car */ }
 
 function addStripeRibbons(P, key, paths, style) {
   // paths: array of polylines [[z,y],...]; ribbons run along the car at selected x ranges
@@ -455,106 +729,96 @@ function bodyDeform(L, W, beltY, topY, noseK = 0.2, tailK = 0.14) {
 }
 
 
-// ---- surface snapping: lights/grilles are placed by raycasting onto the finished body so they always sit flush
-const _ray = new THREE.Raycaster();
-function snap(body, x, y, side = 'front') {
-  const m = new THREE.Mesh(body, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-  m.updateMatrixWorld(true);
-  const dz = side === 'front' ? -1 : 1;
-  _ray.set(new V3(x, y, -dz * 8), new V3(0, 0, dz));
-  const hit = _ray.intersectObject(m, false)[0];
-  if (!hit) return null;
-  const n = hit.face.normal.clone().transformDirection(m.matrixWorld).normalize();
-  if (n.z * dz > 0) n.negate();
-  return { p: hit.point.clone(), n: n.multiplyScalar(1) };
+function seat(P, x, y, z, w = 0.5, tilt = -0.16) {
+  P.add('leather', rbox(w, 0.12, 0.5, 0.05), M([x, y, z + 0.3]));
+  P.add('leather', rbox(w, 0.5, 0.14, 0.06), M([x, y + 0.28, z - 0.0], [tilt, 0, 0]));
+  for (const s of [-1, 1]) P.add('leather', ellipsoid(0.06, 0.2, 0.1, 10, 8), M([x + s * (w / 2 - 0.02), y + 0.26, z + 0.04], [tilt, 0, 0]));
+  P.add('leather', rbox(w * 0.52, 0.16, 0.1, 0.05), M([x, y + 0.56, z - 0.03], [tilt, 0, 0]));
 }
-function onSurface(h, off = -0.012, roll = 0) {
-  const q = new THREE.Quaternion().setFromUnitVectors(new V3(0, 0, 1), h.n);
-  if (roll) q.multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), roll));
-  return new THREE.Matrix4().compose(h.p.clone().addScaledVector(h.n, off), q, new V3(1, 1, 1));
+function driverCar(P, { x = 0, ty, tz, hy, hz, w = 1 }) {
+  P.add('suit', new THREE.CapsuleGeometry(0.17, 0.26, 6, 12), M([x, ty, tz], [-0.1, 0, 0], [1.2, 1, 0.9]));
+  P.add('suit', cyl(0.07, 0.08, 0.1, 10), M([x, ty + 0.32, tz - 0.02]));
+  for (const s of [-1, 1]) {
+    P.add('suit', ellipsoid(0.085, 0.085, 0.085, 10, 8), M([x + s * 0.25, ty + 0.1, tz]));
+    P.add('suit', new THREE.CapsuleGeometry(0.052, 0.17, 5, 10), limbMatrix([x + s * 0.25, ty + 0.1, tz], [x + s * 0.2, ty - 0.02, tz + 0.2]));
+    P.add('suit', new THREE.CapsuleGeometry(0.048, 0.17, 5, 10), limbMatrix([x + s * 0.2, ty - 0.02, tz + 0.2], [x + s * 0.14, hy, hz]));
+    P.add('carbon', ellipsoid(0.06, 0.055, 0.07, 10, 8), M([x + s * 0.14, hy, hz + 0.02]));
+  }
+  P.add('carbon', rbox(0.04, 0.5, 0.012, 0.004), limbMatrix([x - 0.12, ty + 0.3, tz + 0.12], [x + 0.08, ty - 0.1, tz + 0.14]));
+  P.add('carbon', rbox(0.04, 0.5, 0.012, 0.004), limbMatrix([x + 0.12, ty + 0.3, tz + 0.12], [x - 0.08, ty - 0.1, tz + 0.14]));
 }
-function lampRound(P, body, x, y, side, r, key, bezel = 'chrome') {
-  const h = snap(body, x, y, side); if (!h) return;
-  const m = onSurface(h);
-  P.add(bezel, cyl(r * 1.22, r * 1.22, 0.06, 22).rotateX(PI / 2).translate(0, 0, 0.022), m);
-  P.add('dark', cyl(r * 1.04, r * 1.04, 0.07, 22).rotateX(PI / 2).translate(0, 0, 0.026), m);
-  P.add(key, cyl(r, r * 0.9, 0.07, 22).rotateX(PI / 2).translate(0, 0, 0.032), m);
+function carHull(P, hull, arches, o) {
+  const { main } = hull.geometry({ nz: o.nz || 110, nr: 52, deform: archDeform(arches, o.deform), split: o.split });
+  P.add('paint', main);
+  return main;
 }
-function lampBar(P, body, x, y, side, w, h, key, roll = 0) {
-  const hit = snap(body, x, y, side); if (!hit) return;
-  const m = onSurface(hit, -0.012, roll);
-  P.add('dark', rbox(w * 1.14, h * 1.5, 0.07, Math.min(0.03, h * 0.3)).translate(0, 0, 0.022), m);
-  P.add(key, rbox(w, h, 0.07, Math.min(0.025, h * 0.3)).translate(0, 0, 0.034), m);
-}
-function plate(P, body, x, y, side, w, h, key, d = 0.06, off = -0.012) {
-  const hit = snap(body, x, y, side); if (!hit) return null;
-  P.add(key, rbox(w, h, d, Math.min(0.02, h * 0.3)).translate(0, 0, d / 2 + 0.002), onSurface(hit, off));
-  return hit;
-}
-function slats(P, body, x, y, side, w, n, gap, key = 'carbon') {
-  for (let i = 0; i < n; i++) { const hit = snap(body, x, y + i * gap, side); if (hit) P.add(key, rbox(w, 0.014, 0.03, 0.005).translate(0, 0, 0.02), onSurface(hit, -0.004)); }
-}
-function mirrorAt(P, s, x, y, z, key = 'paint') {
-  P.add('carbon', rbox(0.1, 0.035, 0.035, 0.012), limbMatrix([s * (x - 0.1), y - 0.02, z], [s * x, y, z]));
-  P.add(key, ellipsoid(0.075, 0.055, 0.11), M([s * (x + 0.04), y + 0.01, z - 0.01]));
-}
-// bumper bar following the tapered plan of the body
-function bumper(P, body, def, W, y, side, h, d, key = 'carbon') {
-  const hit = snap(body, 0, y, side); if (!hit) return;
-  const z = hit.p.z, w = 2 * def(W / 2, y, z)[0] * 0.9, sgn = side === 'front' ? 1 : -1;
-  P.add(key, rbox(w, h, d, Math.min(0.05, h * 0.4)), M([0, y, z + sgn * (d / 2 - 0.035)]));
-}
+function wellLiners(P, hull, arches) { for (const s of [-1, 1]) for (const a of arches) archLiner(P, s, a, a.xIn - 0.07, hull.hw(a.z) - 0.015); }
 
 function pipCar(P) {
-  const L = 3.0, W = 1.64, Rw = 0.31, ww = 0.2;
-  const wheelX = W / 2 - 0.04, zf = 1.0, zr = -0.98;
-  // tub
-  const tub = [[-1.5, 0.3], [-1.53, 0.6], [-1.47, 0.86], [-1.25, 0.97], [0.55, 0.97], [1.05, 0.95], [1.4, 0.84], [1.53, 0.62], [1.5, 0.36], [1.3, 0.26], [-1.3, 0.26]];
-  const def = bodyDeform(3.0, W, 0.97, 1.0, 0.22, 0.16);
-  const body = profileSolid(tub, W, { smooth: 2, bevel: 0.1, deform: def });
-  P.add('paint', body);
-  // sill / lower trim
-  P.add('carbon', rbox(W * 1.0, 0.09, 2.4, 0.04), M([0, 0.3, -0.04]));
-  // greenhouse glass
-  const gh = [[0.6, 0.96], [0.24, 1.58], [-0.82, 1.58], [-1.22, 0.96]];
-  P.add('glass', profileSolid(gh, W * 0.86, { smooth: 2, bevel: 0.03, deform: (x, y, z) => { const h = (y - 0.96) / 0.62; return [x * (1 - 0.12 * h * h), y, z]; } }));
-  // roof
-  P.add('paint', profileSolid([[0.3, 1.575], [0.2, 1.62], [-0.84, 1.62], [-0.95, 1.575]], W * 0.84, { smooth: 1, bevel: 0.05, deform: (x, y, z) => [x * (1 - 0.08 * Math.abs(z) * 0.4), y, z] }));
-  // pillars
-  for (const s of [-1, 1]) {
-    P.add('paint', rbox(0.07, 0.07, 0.8, 0.02), limbMatrixBox([s * 0.355, 0.98, 0.6], [s * 0.34, 1.6, 0.24], 0.07, 0.06));
-    P.add('paint', rbox(0.07, 0.07, 0.8, 0.02), limbMatrixBox([s * 0.355, 0.98, -1.22], [s * 0.34, 1.6, -0.9], 0.07, 0.06));
-    P.add('paint', rbox(0.06, 0.62, 0.07, 0.02), M([s * 0.7, 1.28, -0.26]));
+  const L = 3.0, W = 1.64, Rw = 0.31, ww = 0.2, zf = 1.0, zr = -0.98, wheelX = 0.73;
+  const hull = new Loft({
+    z0: -1.5, z1: 1.5,
+    top: curve([[-1.5, 0.84], [-1.3, 0.94], [-0.6, 0.97], [0.5, 0.97], [0.95, 0.95], [1.3, 0.9], [1.5, 0.84]]),
+    bot: curve([[-1.5, 0.4], [-1.3, 0.28], [-1.1, 0.26], [1.1, 0.26], [1.3, 0.28], [1.5, 0.4]]),
+    hw: curve([[-1.5, 0.7], [-1.1, 0.81], [-0.6, 0.82], [0.6, 0.82], [1.1, 0.8], [1.5, 0.68]]),
+    nTop: 2.8, nBot: 4.5, r0: 0.3, r1: 0.34, ew: 0.55, eh: 0.3,
+  });
+  const arches = [{ z: zf, y: Rw, r: Rw * 1.22 + 0.02, xIn: 0.57 }, { z: zr, y: Rw, r: Rw * 1.22 + 0.02, xIn: 0.57 }];
+  carHull(P, hull, arches, {});
+  wellLiners(P, hull, arches);
+  // greenhouse: tinted glass loft, painted roof/pillars on top
+  const cab = new Loft({
+    z0: -1.3, z1: 0.64,
+    top: curve([[-1.3, 1.0], [-1.1, 1.42], [-0.9, 1.57], [-0.3, 1.6], [0.2, 1.58], [0.45, 1.4], [0.64, 1.02]]),
+    bot: 0.9, hw: curve([[-1.3, 0.69], [-1.0, 0.72], [0.3, 0.72], [0.64, 0.69]]), nTop: 2.3, nBot: 4, r0: 0.05, r1: 0.05, ew: 0.3, eh: 0.3,
+  });
+  P.add('glass', cab.geometry({ nz: 70, nr: 40 }).main);
+  const R0 = 0.95;
+  fillPatch(P, 'paint', cab, -0.98, 0.24, R0, PI - R0, 0.01, 20, 10);
+  for (const z of [0.24, -0.98]) railOn(P, 'paint', cab, [[z, R0 + 0.02], [z, PI / 2], [z, PI - R0 - 0.02]], 0.034, 0.004);
+  for (const s of [0, 1]) {
+    const T = (t) => (s ? PI - t : t);
+    railOn(P, 'paint', cab, [[0.62, T(-0.75)], [0.52, T(-0.2)], [0.4, T(0.4)], [0.26, T(0.95)]], 0.03, 0.004); // A
+    railOn(P, 'paint', cab, [[-1.26, T(-0.75)], [-1.16, T(-0.2)], [-1.04, T(0.45)], [-0.98, T(0.95)]], 0.04, 0.004); // C
+    railOn(P, 'paint', cab, [[-0.34, T(-0.75)], [-0.34, T(0.1)], [-0.36, T(0.6)], [-0.38, T(0.95)]], 0.03, 0.004); // B
+    railOn(P, 'paint', cab, [[0.26, T(0.95)], [-0.4, T(0.97)], [-0.98, T(0.95)]], 0.03, 0.004); // roof rail
   }
-  // lights, grille, bumpers (snapped to the body)
+  // lamps / grille / bumpers / details on the hull
   for (const s of [-1, 1]) {
-    lampRound(P, body, s * 0.5, 0.78, 'front', 0.125, 'lightW');
-    lampRound(P, body, s * 0.52, 0.55, 'front', 0.06, 'lightA');
-    lampRound(P, body, s * 0.55, 0.76, 'rear', 0.095, 'lightR');
-    mirrorAt(P, s, 0.9, 1.0, 0.9);
-    P.add('carbon', rbox(0.04, 0.1, 0.8, 0.015), M([s * (W / 2 - 0.005), 0.78, -0.24]));
+    lampRound(P, hull, s * 0.5, 0.76, 'front', 0.13, 'lightW');
+    lampRound(P, hull, s * 0.52, 0.54, 'front', 0.055, 'lightA');
+    lampRound(P, hull, s * 0.52, 0.72, 'rear', 0.1, 'lightR');
+    lampRound(P, hull, s * 0.52, 0.52, 'rear', 0.04, 'lightW');
+    mirrorAt(P, s, 0.9, 1.04, 0.5);
+    // door shut lines + handle
+    const d = [[0.5, 0.33], [0.5, 0.93], [-0.46, 0.93], [-0.46, 0.33]];
+    ribbon(P, 'dark', hull, 'x', d.flatMap((p, i) => (i < d.length - 1 ? Array.from({ length: 8 }, (_, k) => [lerp(p[0], d[i + 1][0], k / 8), lerp(p[1], d[i + 1][1], k / 8)]) : [p])), 0.012, s, 0.003);
+    const hh = hull.hit('x', -0.3, 0.8, s);
+    if (hh) P.add('chrome', rbox(0.2, 0.03, 0.03, 0.012), onSurface(hh, 0.0, 0).multiply(new THREE.Matrix4().makeRotationZ(0)).multiply(new THREE.Matrix4().makeRotationX(0)).clone());
+    ribbon(P, 'carbon', hull, 'x', [[-1.0, 0.31], [-0.5, 0.3], [0.5, 0.3], [0.95, 0.31]], 0.07, s, 0.004); // sill
   }
-  plate(P, body, 0, 0.64, 'front', 0.62, 0.2, 'chrome', 0.05);
-  slats(P, body, 0, 0.56, 'front', 0.56, 4, 0.045);
-  bumper(P, body, def, W, 0.4, 'front', 0.08, 0.1, 'chrome');
-  bumper(P, body, def, W, 0.4, 'rear', 0.08, 0.1, 'chrome');
-  plate(P, body, 0, 0.5, 'rear', 0.26, 0.08, 'chrome', 0.04);
+  const g1 = plate(P, hull, 0, 0.62, 'front', 0.64, 0.24, 'chrome', 0.04);
+  plate(P, hull, 0, 0.62, 'front', 0.56, 0.17, 'dark', 0.055);
+  slats(P, hull, 0, 0.62, 'front', 0.15, 7, 0.07, 'chrome', true);
+  bumperBar(P, hull, 'front', 0.4, 0.04, 'chrome', 0.025, 0.66);
+  bumperBar(P, hull, 'rear', 0.4, 0.04, 'chrome', 0.025, 0.64);
+  plate(P, hull, 0, 0.55, 'rear', 0.3, 0.09, 'chrome', 0.04);
+  exhaustTip(P, -0.34, 0.34, -1.5, 0.05);
   P.add('chrome', cyl(0.006, 0.006, 0.5, 6), limbMatrix([-0.5, 1.6, -0.8], [-0.62, 2.0, -1.0]));
-  // interior + seats
-  P.add('interior', rbox(W * 0.72, 0.1, 1.5, 0.03), M([0, 0.9, -0.3]));
-  P.add('interior', rbox(0.5, 0.5, 0.16, 0.06), M([0.0, 1.2, -0.84], [-0.16, 0, 0]));
-  P.add('interior', rbox(W * 0.74, 0.18, 0.3, 0.06), M([0, 1.0, 0.45], [0.3, 0, 0]));
-  // driver
-  P.add('suit', new THREE.CapsuleGeometry(0.17, 0.26, 6, 12), M([0, 1.18, -0.36], [-0.1, 0, 0], [1.2, 1, 0.9]));
-  for (const s of [-1, 1]) P.add('suit', new THREE.CapsuleGeometry(0.055, 0.34, 5, 10), limbMatrix([s * 0.25, 1.28, -0.36], [s * 0.14, 1.12, 0.24]));
+  void g1;
+  // interior
+  P.add('interior', rbox(0.5, 0.14, 1.5, 0.04), M([0, 1.0, -0.3]));
+  P.add('interior', rbox(1.2, 0.16, 0.26, 0.05), M([0, 1.0, 0.42], [0.25, 0, 0])); // dash
+  seat(P, 0, 0.92, -0.52, 0.5);
+  driverCar(P, { ty: 1.18, tz: -0.36, hy: 1.1, hz: 0.24 });
   return {
     L, W, Rw, ww, wheelX, wheelZf: zf, wheelZr: zr,
     head: { pos: [0, 1.5, -0.34], helmetR: 0.2 },
     steer: { pos: [0, 1.12, 0.3], tilt: -0.9, r: 0.17 },
-    exhaust: [new V3(-0.4, 0.38, -1.6), new V3(0.4, 0.38, -1.6)],
-    numberSpot: { pos: [0, 1.0, 1.1], rot: -0.35, size: 0.28 },
-    stripes: [[[1.42, 0.9], [1.05, 0.975], [0.6, 0.985]], [[0.24, 1.635], [-0.4, 1.635], [-0.86, 1.635]], [[-1.2, 0.99], [-1.42, 0.97]]],
-    rim: 'sport',
+    exhaust: [new V3(-0.34, 0.34, -1.62)],
+    numberSpot: { pos: [0, 0.985, 1.05], rot: -0.12, size: 0.28 },
+    stripes: [[[1.42, 0.9], [1.05, 0.975], [0.6, 0.985]], [[0.24, 1.625], [-0.4, 1.625], [-0.86, 1.625]]],
+    rim: 'classic', hull,
   };
 }
 
@@ -567,130 +831,158 @@ function limbMatrixBox(a, b, w, h) {
   return new THREE.Matrix4().compose(mid, q, new V3(1, 1, dir.length() / 0.8));
 }
 
+function flare(P, s, a, hull, key = 'carbon') {
+  const x = hull.hw(a.z) + 0.012, r = a.r + 0.035, pts = [];
+  for (let k = 0; k <= 14; k++) { const t = -0.12 + (k / 14) * (PI + 0.24); pts.push(new V3(s * x, a.y + Math.sin(t) * r, a.z + Math.cos(t) * r)); }
+  P.add(key, tube(pts, 0.032, 28, 8));
+}
+function doorLines(P, hull, s, z0, z1, yb, yt, hz) {
+  const d = [[z0, yb], [z0, yt], [z1, yt], [z1, yb]];
+  ribbon(P, 'dark', hull, 'x', d.flatMap((p, i) => (i < d.length - 1 ? Array.from({ length: 8 }, (_, k) => [lerp(p[0], d[i + 1][0], k / 8), lerp(p[1], d[i + 1][1], k / 8)]) : [p])), 0.012, s, 0.003);
+  const h = hull.hit('x', hz, yt - 0.14, s);
+  if (h) P.add('chrome', rbox(0.2, 0.03, 0.03, 0.012), onSurface(h, 0.0));
+}
+function cabinFrame(P, cab, o) {
+  const R0 = o.R0;
+  fillPatch(P, o.roofKey || 'paint', cab, o.zr1, o.zr0, R0, PI - R0, 0.01, 20, 10);
+  for (const z of [o.zr0, o.zr1]) railOn(P, 'paint', cab, [[z, R0 + 0.02], [z, PI / 2], [z, PI - R0 - 0.02]], 0.034, 0.004);
+  for (const s of [0, 1]) {
+    const T = (t) => (s ? PI - t : t), bt = o.belt;
+    railOn(P, 'paint', cab, [[o.aBase, T(bt)], [lerp(o.aBase, o.zr0, 0.35), T(-0.15)], [lerp(o.aBase, o.zr0, 0.7), T(0.45)], [o.zr0, T(R0)]], 0.032, 0.004);
+    railOn(P, 'paint', cab, [[o.cBase, T(bt)], [lerp(o.cBase, o.zr1, 0.35), T(-0.2)], [lerp(o.cBase, o.zr1, 0.7), T(0.45)], [o.zr1, T(R0)]], 0.038, 0.004);
+    if (o.b) railOn(P, 'paint', cab, [[o.b, T(bt)], [o.b, T(0.1)], [o.b - 0.02, T(0.6)], [o.b - 0.04, T(R0)]], 0.03, 0.004);
+    railOn(P, 'paint', cab, [[o.zr0, T(R0)], [lerp(o.zr0, o.zr1, 0.5), T(R0 + 0.02)], [o.zr1, T(R0)]], 0.03, 0.004);
+  }
+}
+
 function dartCar(P) {
-  const L = 3.7, W = 1.82, Rw = 0.35, ww = 0.26;
-  const wheelX = W / 2 - 0.05, zf = 1.12, zr = -1.12;
-  const tub = [[-1.8, 0.34], [-1.85, 0.72], [-1.72, 0.98], [-1.2, 1.04], [0.35, 1.02], [1.0, 0.95], [1.55, 0.8], [1.84, 0.62], [1.82, 0.38], [1.6, 0.28], [-1.5, 0.28]];
-  const def = bodyDeform(3.7, W, 1.0, 1.1, 0.2, 0.12);
-  const body = profileSolid(tub, W, { smooth: 2, bevel: 0.1, deform: def });
-  P.add('paint', body);
-  P.add('carbon', rbox(W * 1.0, 0.1, 3.0, 0.04), M([0, 0.32, 0]));
-  // fender flares
-  for (const s of [-1, 1]) for (const z of [zf, zr]) {
-    P.add('paint', new THREE.TorusGeometry(Rw * 1.22, 0.05, 8, 20, PI * 1.15).rotateY(PI / 2).rotateX(-PI * 0.075), M([s * (W / 2 + 0.01), Rw + 0.03, z], [0, 0, 0]));
-    P.add('paint', rbox(0.1, 0.15, Rw * 2.5, 0.04), M([s * (W / 2 + 0.01), Rw * 1.6 + 0.02, z]));
-  }
-  const gh = [[0.56, 1.02], [0.0, 1.58], [-1.15, 1.58], [-1.7, 1.06]];
-  P.add('glass', profileSolid(gh, W * 0.88, { smooth: 2, bevel: 0.03, deform: (x, y, z) => { const h = (y - 1.02) / 0.56; return [x * (1 - 0.13 * h * h), y, z]; } }));
-  P.add('accent', profileSolid([[0.06, 1.575], [-0.02, 1.625], [-1.15, 1.625], [-1.22, 1.575]], W * 0.84, { smooth: 1, bevel: 0.05, deform: (x, y, z) => [x * 0.98, y, z] }));
+  const L = 3.7, W = 1.82, Rw = 0.35, ww = 0.26, zf = 1.12, zr = -1.12, wheelX = 0.8;
+  const hull = new Loft({
+    z0: -1.85, z1: 1.85,
+    top: curve([[-1.85, 0.88], [-1.6, 1.0], [-1.0, 1.04], [0.3, 1.02], [1.0, 0.96], [1.5, 0.89], [1.85, 0.78]]),
+    bot: curve([[-1.85, 0.46], [-1.6, 0.33], [-1.3, 0.3], [1.3, 0.3], [1.6, 0.33], [1.85, 0.44]]),
+    hw: curve([[-1.85, 0.74], [-1.4, 0.9], [-1.0, 0.92], [1.0, 0.92], [1.5, 0.88], [1.85, 0.72]]),
+    nTop: 2.7, nBot: 5, r0: 0.32, r1: 0.36, ew: 0.55, eh: 0.3,
+  });
+  const arches = [{ z: zf, y: Rw, r: Rw * 1.25 + 0.03, xIn: 0.64 }, { z: zr, y: Rw, r: Rw * 1.25 + 0.03, xIn: 0.64 }];
+  carHull(P, hull, arches, {});
+  wellLiners(P, hull, arches);
+  for (const s of [-1, 1]) for (const a of arches) flare(P, s, a, hull);
+  const cab = new Loft({
+    z0: -1.65, z1: 0.5,
+    top: curve([[-1.65, 1.06], [-1.4, 1.48], [-1.0, 1.6], [-0.2, 1.62], [0.1, 1.58], [0.28, 1.42], [0.5, 1.07]]),
+    bot: 0.95, hw: curve([[-1.65, 0.74], [-1.2, 0.8], [0.3, 0.8], [0.5, 0.75]]), nTop: 2.3, nBot: 4, r0: 0.05, r1: 0.05, ew: 0.3, eh: 0.3,
+  });
+  P.add('glass', cab.geometry({ nz: 70, nr: 40 }).main);
+  cabinFrame(P, cab, { R0: 0.95, zr0: 0.1, zr1: -1.2, aBase: 0.5, cBase: -1.62, b: -0.55, belt: -0.7, roofKey: 'accent' });
+  // spoiler lip + roof scoop + antenna
+  P.add('carbon', rbox(0.3, 0.1, 0.4, 0.04), M([0, 1.68, -0.05]));
+  P.add('dark', rbox(0.2, 0.04, 0.1, 0.02), M([0, 1.67, 0.1]));
   for (const s of [-1, 1]) {
-    P.add('paint', rbox(0.07, 0.07, 0.8, 0.02), limbMatrixBox([s * 0.38, 1.04, 0.56], [s * 0.36, 1.6, 0.04], 0.07, 0.06));
-    P.add('paint', rbox(0.07, 0.07, 0.8, 0.02), limbMatrixBox([s * 0.38, 1.08, -1.7], [s * 0.36, 1.6, -1.16], 0.07, 0.06));
-    P.add('paint', rbox(0.06, 0.58, 0.08, 0.02), M([s * 0.78, 1.32, -0.55]));
-    mirrorAt(P, s, 0.98, 1.12, 0.62);
-    // headlights, fog lamps, tail lamps
-    lampBar(P, body, s * 0.5, 0.68, 'front', 0.3, 0.065, 'lightW', s * 0.08);
-    lampRound(P, body, s * 0.74, 0.46, 'front', 0.05, 'lightA', 'carbon');
-    lampBar(P, body, s * 0.58, 0.9, 'rear', 0.34, 0.085, 'lightR', -s * 0.06);
-    // mud flap
-    P.add('carbon', rbox(0.04, 0.2, 0.22, 0.01), M([s * (W / 2 - 0.1), 0.36, zr - 0.5]));
+    mirrorAt(P, s, 0.97, 1.12, 0.42);
+    lampBar(P, hull, s * 0.55, 0.76, 'front', 0.38, 0.075, 'lightW', s * 0.07);
+    lampRound(P, hull, s * 0.78, 0.5, 'front', 0.055, 'lightA', 'carbon');
+    lampRound(P, hull, s * 0.3, 0.58, 'front', 0.07, 'lightW', 'carbon'); // rally spot lamps
+    tailCluster(P, hull, s * 0.6, 0.8, 'rear', 0.38, 0.1, -s * 0.05);
+    doorLines(P, hull, s, 0.4, -0.7, 0.34, 0.98, -0.55);
+    ribbon(P, 'carbon', hull, 'x', [[-1.3, 0.33], [0, 0.32], [1.2, 0.33]], 0.08, s, 0.004);
+    P.add('carbon', rbox(0.04, 0.2, 0.22, 0.01), M([s * (hull.hw(zr) - 0.1), 0.36, zr - 0.62])); // mud flap
+    P.add('accent', tube([[s * 0.5, 0.42, 1.78], [s * 0.5, 0.36, 1.92], [s * 0.4, 0.36, 1.92], [s * 0.4, 0.42, 1.78]], 0.018, 12, 6)); // tow loop
+    P.add('chrome', cyl(0.012, 0.012, 0.03, 6).rotateX(PI / 2), M([s * 0.45, 1.03, 0.62])); // hood pins
   }
-  // grille / intake, bumpers
-  plate(P, body, 0, 0.5, 'front', 0.6, 0.22, 'dark', 0.05);
-  slats(P, body, 0, 0.42, 'front', 0.56, 5, 0.04);
-  plate(P, body, 0, 0.68, 'front', 0.2, 0.05, 'chrome', 0.04);
-  bumper(P, body, def, W, 0.33, 'front', 0.14, 0.16);
-  bumper(P, body, def, W, 0.36, 'rear', 0.14, 0.16);
-  // hood scoop + vents
-  P.add('accent', profileSolid([[0.9, 0.99], [0.85, 1.12], [0.35, 1.14], [0.15, 1.03]], 0.6, { smooth: 1, bevel: 0.04 }));
-  P.add('dark', rbox(0.44, 0.05, 0.1, 0.02), M([0, 1.12, 0.89], [0.1, 0, 0]));
-  // roof scoop, antenna, rack
-  P.add('paint', rbox(0.26, 0.1, 0.4, 0.04), M([0, 1.67, -0.2]));
-  P.add('dark', rbox(0.18, 0.04, 0.1, 0.02), M([0, 1.66, -0.02]));
+  plate(P, hull, 0, 0.5, 'front', 0.62, 0.22, 'dark', 0.05);
+  slats(P, hull, 0, 0.5, 'front', 0.56, 4, 0.045, 'carbon');
+  plate(P, hull, 0, 0.7, 'front', 0.24, 0.045, 'accent', 0.04);
+  bumperBar(P, hull, 'front', 0.34, 0.06, 'carbon', 0.04, 0.8);
+  bumperBar(P, hull, 'rear', 0.38, 0.06, 'carbon', 0.04, 0.8);
+  // bonnet scoop
+  const sc = hull.hit('y', 0, 0.85, 1);
+  if (sc) { P.add('accent', rbox(0.6, 0.09, 0.62, 0.04), M([0, sc.p.y + 0.02, 0.85], [0.06, 0, 0])); P.add('dark', rbox(0.46, 0.05, 0.05, 0.015), M([0, sc.p.y + 0.05, 1.17], [0.06, 0, 0])); }
   // rear wing
-  P.add('accent', rbox(1.7, 0.05, 0.44, 0.02), M([0, 1.56, -1.9], [0.08, 0, 0]));
-  P.add('paint', rbox(1.5, 0.04, 0.26, 0.02), M([0, 1.66, -1.96], [0.2, 0, 0]));
+  P.add('accent', rbox(1.7, 0.05, 0.44, 0.02), M([0, 1.56, -1.95], [0.08, 0, 0]));
+  P.add('paint', rbox(1.5, 0.04, 0.26, 0.02), M([0, 1.66, -2.0], [0.2, 0, 0]));
   for (const s of [-1, 1]) {
-    P.add('paint', rbox(0.04, 0.38, 0.58, 0.02), M([s * 0.86, 1.6, -1.92]));
-    P.add('carbon', cyl(0.03, 0.03, 0.6, 8), limbMatrix([s * 0.5, 1.02, -1.72], [s * 0.54, 1.54, -1.88]));
+    P.add('paint', rbox(0.04, 0.38, 0.58, 0.02), M([s * 0.86, 1.6, -1.96]));
+    P.add('carbon', cyl(0.03, 0.03, 0.6, 8), limbMatrix([s * 0.5, 1.02, -1.74], [s * 0.54, 1.54, -1.92]));
   }
-  // exhaust
-  P.add('chrome', cyl(0.075, 0.085, 0.3, 14).rotateX(PI / 2), M([0.5, 0.4, -1.92]));
-  P.add('dark', new THREE.CircleGeometry(0.07, 14).rotateY(PI), M([0.5, 0.4, -2.075]));
-  lampBar(P, body, 0, 0.58, 'rear', 0.3, 0.06, 'lightW');
-  P.add('interior', rbox(W * 0.74, 0.1, 1.9, 0.03), M([0, 0.96, -0.5]));
-  P.add('interior', rbox(0.52, 0.5, 0.16, 0.06), M([0.0, 1.28, -0.9], [-0.15, 0, 0]));
-  P.add('interior', rbox(W * 0.78, 0.2, 0.32, 0.06), M([0, 1.04, 0.45], [0.3, 0, 0]));
-  P.add('suit', new THREE.CapsuleGeometry(0.17, 0.26, 6, 12), M([0, 1.26, -0.42], [-0.1, 0, 0], [1.2, 1, 0.9]));
-  for (const s of [-1, 1]) P.add('suit', new THREE.CapsuleGeometry(0.055, 0.34, 5, 10), limbMatrix([s * 0.25, 1.36, -0.42], [s * 0.14, 1.2, 0.2]));
+  const ex = hull.hit('z', 0.5, 0.4, -1);
+  exhaustTip(P, 0.5, 0.4, (ex ? ex.p.z : -1.84) - 0.02, 0.07);
+  lampBar(P, hull, 0, 0.6, 'rear', 0.3, 0.06, 'lightW');
+  // interior
+  P.add('interior', rbox(0.8, 0.12, 2.0, 0.04), M([0, 1.0, -0.5]));
+  P.add('interior', rbox(1.3, 0.16, 0.26, 0.05), M([0, 1.04, 0.2], [0.25, 0, 0]));
+  seat(P, 0, 0.98, -0.56, 0.52);
+  driverCar(P, { ty: 1.26, tz: -0.42, hy: 1.17, hz: 0.2 });
   return {
     L, W, Rw, ww, wheelX, wheelZf: zf, wheelZr: zr,
     head: { pos: [0, 1.56, -0.4], helmetR: 0.2 },
-    steer: { pos: [0, 1.18, 0.26], tilt: -0.95, r: 0.17 },
-    exhaust: [new V3(0.5, 0.4, -2.12), new V3(-0.5, 0.4, -2.12)],
-    numberSpot: { pos: [0, 1.06, 0.8], rot: -0.3, size: 0.3 },
-    stripes: [[[1.8, 0.9], [1.4, 0.96], [1.0, 0.985]], [[0.0, 1.645], [-0.6, 1.645], [-1.2, 1.645]], [[-1.7, 1.03], [-1.82, 0.96]]],
-    rim: 'rally',
+    steer: { pos: [0, 1.18, 0.22], tilt: -0.95, r: 0.17 },
+    exhaust: [new V3(0.5, 0.4, -2.0), new V3(-0.5, 0.4, -2.0)],
+    numberSpot: { pos: [0, 1.0, 0.95], rot: -0.2, size: 0.3 },
+    stripes: [[[1.8, 0.92], [1.4, 0.975], [1.0, 1.0]], [[0.0, 1.635], [-0.6, 1.645], [-1.2, 1.645]]],
+    rim: 'rally', hull,
   };
 }
 
 function roadsterCar(P) {
-  const L = 3.6, W = 1.72, Rw = 0.33, ww = 0.24;
-  const wheelX = W / 2 - 0.04, zf = 1.08, zr = -1.06;
-  const tub = [[-1.78, 0.32], [-1.82, 0.6], [-1.7, 0.84], [-1.3, 0.9], [-0.2, 0.88], [0.5, 0.9], [1.2, 0.92], [1.62, 0.8], [1.86, 0.58], [1.84, 0.36], [1.62, 0.26], [-1.5, 0.26]];
-  const def = bodyDeform(3.6, W, 0.88, 0.95, 0.24, 0.14);
-  const body = profileSolid(tub, W, { smooth: 2, bevel: 0.1, deform: def });
-  P.add('paint', body);
-  P.add('carbon', rbox(W * 1.0, 0.09, 2.9, 0.04), M([0, 0.3, 0]));
-  // cockpit tub (dark) + seats
-  P.add('interior', rbox(W * 0.66, 0.06, 1.35, 0.03), M([0, 0.9, -0.28]));
+  const L = 3.6, W = 1.72, Rw = 0.33, ww = 0.24, zf = 1.08, zr = -1.06, wheelX = 0.77;
+  const hull = new Loft({
+    z0: -1.8, z1: 1.85,
+    top: curve([[-1.8, 0.74], [-1.55, 0.88], [-1.2, 0.93], [-0.5, 0.9], [0.2, 0.9], [0.5, 0.93], [1.0, 0.93], [1.5, 0.84], [1.85, 0.66]]),
+    bot: curve([[-1.8, 0.42], [-1.5, 0.3], [-1.2, 0.27], [1.3, 0.27], [1.6, 0.3], [1.85, 0.4]]),
+    hw: curve([[-1.8, 0.7], [-1.4, 0.85], [-1.0, 0.86], [1.0, 0.86], [1.5, 0.82], [1.85, 0.66]]),
+    nTop: 2.9, nBot: 5, r0: 0.3, r1: 0.36, ew: 0.55, eh: 0.3,
+  });
+  const arches = [{ z: zf, y: Rw, r: Rw * 1.22 + 0.02, xIn: 0.6 }, { z: zr, y: Rw, r: Rw * 1.22 + 0.02, xIn: 0.6 }];
+  const floorY = 0.52;
+  const cw = (z) => 0.52 * sstep(-0.82, -0.72, z) * (1 - sstep(0.4, 0.5, z));
+  const pitM = (x, z) => sstep(cw(z), cw(z) - 0.05, Math.abs(x)) * (cw(z) > 0.01 ? 1 : 0);
+  const deform = (x, y, z, i) => (i.sy > 0 ? [x, lerp(y, floorY, pitM(x, z)), z] : [x, y, z]);
+  const split = (x, y, z, i) => (i.sy > 0 && pitM(x, z) > 0.5 ? 1 : 0);
+  const { main, alt } = hull.geometry({ nz: 120, nr: 56, deform: archDeform(arches, deform), split });
+  P.add('paint', main); if (alt) P.add('interior', alt);
+  wellLiners(P, hull, arches);
+  // windscreen: glass + chrome A-frame
+  P.add('glass', rbox(1.26, 0.34, 0.025, 0.01), M([0, 1.08, 0.48], [-0.9, 0, 0]));
   for (const s of [-1, 1]) {
-    // rear deck fairings behind headrests
-    P.add('paint', ellipsoid(0.36, 0.26, 0.62), M([s * 0.44, 1.0, -1.22]));
-    P.add('interior', rbox(0.46, 0.5, 0.14, 0.06), M([s * 0.0, 1.12, -0.82], [-0.14, 0, 0]));
+    P.add('chrome', tube([[s * 0.64, 0.93, 0.64], [s * 0.64, 1.1, 0.5], [s * 0.64, 1.24, 0.34]], 0.017, 14, 8));
+    P.add('chrome', tube([[s * 0.64, 0.95, 0.64], [s * 0.74, 0.93, 0.6]], 0.02, 6, 6));
   }
-  P.add('paint', rbox(0.2, 0.1, 1.0, 0.04), M([0, 0.92, -1.25]));
-  // windshield: frame + glass
-  P.add('glass', rbox(W * 0.78, 0.36, 0.03, 0.01), M([0, 1.08, 0.48], [-0.9, 0, 0]));
-  P.add('chrome', rbox(W * 0.82, 0.04, 0.05, 0.015), M([0, 1.26, 0.38]));
+  P.add('chrome', tube([[-0.64, 1.24, 0.34], [0, 1.25, 0.33], [0.64, 1.24, 0.34]], 0.016, 12, 8));
+  // streamlined headrest fairings + tonneau
+  for (const s of [-1, 1]) P.add('paint', ellipsoid(0.17, 0.1, 0.6, 20, 12), M([s * 0.34, 0.93, -1.05], [-0.04, 0, 0]));
+  P.add('paint', rbox(0.5, 0.06, 0.6, 0.03), M([0, 0.93, -1.2]));
   for (const s of [-1, 1]) {
-    P.add('chrome', rbox(0.035, 0.4, 0.05, 0.012), M([s * W * 0.39, 1.08, 0.48], [-0.9, 0, 0]));
-    // headlights
-    lampRound(P, body, s * 0.56, 0.74, 'front', 0.115, 'lightW');
-    lampBar(P, body, s * 0.56, 0.7, 'rear', 0.36, 0.085, 'lightR');
-    P.add('dark', rbox(0.03, 0.1, 0.5, 0.01), M([s * (def(W / 2, 0.7, zf + 0.35)[0] - 0.004), 0.7, zf + 0.35]));
-    for (let i = 0; i < 4; i++) P.add('carbon', rbox(0.03, 0.12, 0.018, 0.005), M([s * (def(W / 2, 0.72, zf + 0.15 + i * 0.1)[0] - 0.002), 0.72, zf + 0.15 + i * 0.1]));
-    mirrorAt(P, s, 0.93, 1.2, 0.46, 'chrome');
-    P.add('chrome', cyl(0.06, 0.06, 0.3, 14).rotateX(PI / 2), M([s * 0.45, 0.42, -1.93]));
-    P.add('dark', new THREE.CircleGeometry(0.052, 14).rotateY(PI), M([s * 0.45, 0.42, -2.085]));
+    lampRound(P, hull, s * 0.56, 0.76, 'front', 0.115, 'lightW');
+    tailCluster(P, hull, s * 0.5, 0.74, 'rear', 0.3, 0.075, -s * 0.05);
+    mirrorAt(P, s, 0.93, 1.1, 0.4, 'chrome');
+    exhaustTip(P, s * 0.42, 0.4, -1.84, 0.055);
+    for (let k = 0; k < 3; k++) { const h = hull.hit('x', 0.62 + k * 0.08, 0.66, s); if (h) P.add('chrome', rbox(0.03, 0.12, 0.03, 0.01), onSurface(h, -0.004, 0.5)); }
+    const d = hull.hit('x', -0.1, 0.8, s); if (d) P.add('chrome', rbox(0.14, 0.025, 0.03, 0.01), onSurface(d, 0));
+    ribbon(P, 'dark', hull, 'x', Array.from({ length: 10 }, (_, k) => [lerp(-0.75, 0.48, k / 9), 0.52]), 0.01, s, 0.003); // shut line
+    ribbon(P, 'carbon', hull, 'x', [[-1.1, 0.31], [0, 0.3], [1.2, 0.31]], 0.07, s, 0.004); // sill
+    ribbon(P, 'dark', hull, 'y', Array.from({ length: 10 }, (_, k) => [s * 0.22, lerp(0.6, 1.5, k / 9)]), 0.012, 1, 0.003); // power-bulge lines
+    P.add('chrome', tube([[s * 0.5, 0.88, -0.85], [s * 0.5, 1.2, -0.9], [s * 0.4, 1.28, -0.9]], 0.02, 14, 8)); // roll hoop
   }
-  P.add('chrome', new THREE.TorusGeometry(0.52, 0.04, 8, 20, PI), M([0, 0.9, -0.62]));
-  // hood louvres + grille
-  for (let i = 0; i < 5; i++) P.add('carbon', rbox(0.7, 0.012, 0.05, 0.004), M([0, 0.945, 0.8 + i * 0.12], [0.06, 0, 0]));
-  plate(P, body, 0, 0.52, 'front', 0.9, 0.22, 'dark', 0.05);
-  plate(P, body, 0, 0.66, 'front', 0.96, 0.03, 'chrome', 0.04);
-  slats(P, body, 0, 0.45, 'front', 0.84, 4, 0.045, 'chrome');
-  bumper(P, body, def, W, 0.33, 'front', 0.07, 0.1, 'chrome');
-  bumper(P, body, def, W, 0.36, 'rear', 0.07, 0.1, 'chrome');
-  // roll hoops behind seats
-  for (const s of [-1, 1]) {
-    P.add('chrome', new THREE.TorusGeometry(0.2, 0.035, 8, 16, PI), M([s * 0.44, 1.05, -0.9]));
-    P.add('chrome', cyl(0.03, 0.03, 0.2, 8), M([s * 0.44, 0.97, -0.9]));
-  }
-  // driver
-  P.add('suit', new THREE.CapsuleGeometry(0.17, 0.26, 6, 12), M([0, 1.18, -0.36], [-0.1, 0, 0], [1.2, 1, 0.9]));
-  for (const s of [-1, 1]) {
-    P.add('suit', new THREE.CapsuleGeometry(0.055, 0.34, 5, 10), limbMatrix([s * 0.25, 1.28, -0.36], [s * 0.14, 1.1, 0.14]));
-    P.add('carbon', ellipsoid(0.06, 0.06, 0.07), M([s * 0.14, 1.08, 0.18]));
-  }
+  plate(P, hull, 0, 0.52, 'front', 0.9, 0.22, 'chrome', 0.045);
+  plate(P, hull, 0, 0.52, 'front', 0.82, 0.16, 'dark', 0.06);
+  slats(P, hull, 0, 0.52, 'front', 0.14, 9, 0.088, 'chrome', true);
+  bumperBar(P, hull, 'front', 0.33, 0.035, 'chrome', 0.02, 0.72);
+  bumperBar(P, hull, 'rear', 0.36, 0.035, 'chrome', 0.02, 0.62);
+  plate(P, hull, 0, 0.5, 'rear', 0.28, 0.08, 'chrome', 0.04);
+  // cockpit: dash cowl, seat, harness
+  P.add('interior', rbox(1.0, 0.2, 0.2, 0.06), M([0, 0.88, 0.45], [0.3, 0, 0]));
+  P.add('carbon', rbox(0.9, 0.04, 0.12, 0.02), M([0, 0.98, 0.4], [0.3, 0, 0]));
+  seat(P, 0, 0.5, -0.5, 0.5);
+  driverCar(P, { ty: 0.96, tz: -0.36, hy: 0.86, hz: 0.2 });
   return {
     L, W, Rw, ww, wheelX, wheelZf: zf, wheelZr: zr,
-    head: { pos: [0, 1.52, -0.34], helmetR: 0.2 },
-    steer: { pos: [0, 1.06, 0.18], tilt: -0.95, r: 0.17 },
-    exhaust: [new V3(0.45, 0.42, -2.1), new V3(-0.45, 0.42, -2.1)],
-    numberSpot: { pos: [0, 0.96, 1.3], rot: -0.12, size: 0.3 },
-    stripes: [[[1.78, 0.82], [1.4, 0.935], [0.9, 0.955], [0.55, 0.955]], [[-1.46, 0.915], [-1.7, 0.86]]],
-    rim: 'sport',
+    head: { pos: [0, 1.3, -0.34], helmetR: 0.2 },
+    steer: { pos: [0, 0.94, 0.16], tilt: -0.95, r: 0.17 },
+    exhaust: [new V3(0.42, 0.4, -1.98), new V3(-0.42, 0.4, -1.98)],
+    numberSpot: { pos: [0, 0.935, 1.3], rot: -0.12, size: 0.3 },
+    stripes: [[[1.78, 0.8], [1.4, 0.925], [0.9, 0.945], [0.55, 0.945]], [[-1.46, 0.925], [-1.7, 0.86]]],
+    rim: 'sport', hull,
   };
 }
 
@@ -706,7 +998,7 @@ function getBlueprint(id) {
 const MAT_FOR_KEY = (S, M_) => ({
   paint: M_.paint, accent: M_.accent, carbon: S.carbon, metal: S.metal, chrome: S.chrome, glass: S.glass,
   lightW: S.lightW, lightR: S.lightR, lightA: S.lightA, interior: S.interior, dark: S.dark, suit: M_.suit,
-  stripe: M_.stripe, rim: S.metal, hub: M_.accent, disc: S.carbon,
+  stripe: M_.stripe, rim: S.metal, hub: M_.accent, disc: S.carbon, lens: S.lens, leather: S.leather,
 });
 
 // Returns { root, body, wheels, head, steerWheel, flames, shield, ... }
@@ -721,7 +1013,8 @@ export function createVehicle(vehicleId, { color = '#e0243a', accent = '#ffd23f'
 
   for (const key in bp.parts) {
     const mesh = new THREE.Mesh(bp.parts[key], mm[key] || S.carbon);
-    mesh.castShadow = key !== 'glass';
+    mesh.castShadow = key !== 'glass' && key !== 'lens';
+    if (key === 'lens') mesh.renderOrder = 2;
     mesh.receiveShadow = false;
     body.add(mesh);
   }
@@ -745,18 +1038,22 @@ export function createVehicle(vehicleId, { color = '#e0243a', accent = '#ffd23f'
 
   // wheels
   const wheels = [];
-  const rimMat = bp.rimKind === 'rally' ? S.bronze : S.metal;
+  const rimMat = bp.rimKind === 'rally' ? S.bronze : S.rimMetal;
   for (const w of bp.wheels) {
     const wbp = wheelBlueprint(w.R, w.w, bp.rimKind);
     const pivot = new THREE.Group();
     pivot.position.set(w.x, w.y, w.z);
-    const spin = makeWheel(wbp, { ...M_, rubber: S.rubber, carbon: S.carbon }, rimMat);
-    if (w.x < 0) spin.rotation.y = PI; // mirror so the dish faces outward
+    const side = Math.sign(w.x) || 1;
+    const spin = makeWheel(wbp, { ...M_, rubber: S.rubber }, rimMat, S);
+    if (side < 0) spin.rotation.y = PI; // mirror so the dish faces outward
     const holder = new THREE.Group();
     holder.add(spin);
     pivot.add(holder);
+    const cal = new THREE.Mesh(wbp.cal['cal' + side], M_.accent);
+    cal.castShadow = false;
+    pivot.add(cal);
     body.add(pivot);
-    wheels.push({ pivot, spin: holder, R: w.R, front: w.front, side: Math.sign(w.x) });
+    wheels.push({ pivot, spin: holder, R: w.R, front: w.front, side });
   }
 
   // driver head
@@ -771,7 +1068,11 @@ export function createVehicle(vehicleId, { color = '#e0243a', accent = '#ffd23f'
   chin.rotation.set(PI / 2, 0, 0); chin.position.set(0, -hr * 0.15, hr * 0.1);
   const stripeH = new THREE.Mesh(new THREE.TorusGeometry(hr * 1.0, hr * 0.06, 8, 24, PI), M_.accent);
   stripeH.rotation.set(0, PI / 2, 0); stripeH.scale.set(1, 1.05, 1.12);
-  head.add(helmet, visor, stripeH);
+  const chinBar = new THREE.Mesh(new THREE.SphereGeometry(hr * 0.5, 14, 10), S.carbon); chinBar.scale.set(1.3, 0.55, 0.9); chinBar.position.set(0, -hr * 0.62, hr * 0.72);
+  const trim = new THREE.Mesh(new THREE.TorusGeometry(hr * 0.82, hr * 0.045, 8, 26, PI * 1.0), S.carbon); trim.rotation.set(0, 0, PI); trim.position.set(0, hr * 0.02, hr * 0.5); trim.scale.set(1, 0.6, 1);
+  const scoop = new THREE.Mesh(new THREE.BoxGeometry(hr * 0.5, hr * 0.22, hr * 0.5), M_.accent); scoop.position.set(0, hr * 0.7, -hr * 0.85); scoop.rotation.x = 0.4;
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(hr * 0.55, hr * 0.7, hr * 0.6, 14), M_.suit); neck.position.y = -hr * 0.95;
+  head.add(helmet, visor, stripeH, chinBar, scoop, neck);
   body.add(head);
 
   // steering wheel
@@ -779,12 +1080,19 @@ export function createVehicle(vehicleId, { color = '#e0243a', accent = '#ffd23f'
   sw.position.set(...bp.steeringWheel.pos);
   const col = new THREE.Group();
   col.rotation.x = bp.steeringWheel.tilt;
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(bp.steeringWheel.r, 0.02, 8, 24), S.carbon);
-  const hubm = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.03, 12).rotateX(PI / 2), M_.accent);
-  const sp1 = new THREE.Mesh(new THREE.BoxGeometry(bp.steeringWheel.r * 1.9, 0.02, 0.012), S.metal);
-  const sp2 = new THREE.Mesh(new THREE.BoxGeometry(0.02, bp.steeringWheel.r * 0.9, 0.012), S.metal);
-  sp2.position.y = -bp.steeringWheel.r * 0.45;
-  col.add(ring, hubm, sp1, sp2);
+  const R = bp.steeringWheel.r;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(R, 0.017, 10, 36), S.carbon);
+  col.add(ring);
+  for (const a0 of [PI * 0.5, -PI * 0.5]) { // grips at 3 and 9 o'clock
+    const grip = new THREE.Mesh(new THREE.TorusGeometry(R, 0.027, 10, 12, 0.9).rotateZ(a0 === PI * 0.5 ? -0.45 : PI - 0.45), S.rubber); col.add(grip);
+  }
+  const mark = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.04, 0.032), M_.accent); mark.position.set(0, R, 0); col.add(mark);
+  const hubm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.04, 20).rotateX(PI / 2), S.carbon); col.add(hubm);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.046, 16).rotateX(PI / 2), M_.accent); col.add(cap);
+  for (const a1 of [0, PI * 2 / 3, PI * 4 / 3]) {
+    const sp = new THREE.Mesh(new THREE.BoxGeometry(0.022, R * 0.95, 0.014), S.metal);
+    sp.position.set(-Math.sin(a1) * R * 0.5, Math.cos(a1) * R * 0.5, 0); sp.rotation.z = a1 - 0 ; col.add(sp);
+  }
   sw.add(col);
   body.add(sw);
   const column = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 8), S.metal);
