@@ -36,7 +36,7 @@ ids.forEach((id, i) => {
 });
 const view = q.get('view') || 'all';
 if (view === 'all') { cam.position.set(14, 11, 16); cam.lookAt(0, 0.6, -3.2); cam.fov = 40; cam.updateProjectionMatrix(); }
-else { const sx = 0; cam.position.set(+(q.get('cx')||5), +(q.get('cy')||2.6), +(q.get('cz')||5.5)); cam.lookAt(0, 0.8, 0); }
+else { const sx = 0; cam.position.set(+(q.get('cx')||5), +(q.get('cy')||2.6), +(q.get('cz')||5.5)); cam.fov = +(q.get('fov')||32); cam.updateProjectionMatrix(); cam.lookAt(+(q.get('tx')||0), +(q.get('ty')||0.8), +(q.get('tz')||0)); }
 renderer.render(scene, cam);
 window.__ready = true;
 </script></body></html>

@@ -37,6 +37,7 @@ export class Kart {
     this.color = entry.color;
     this.stripe = entry.stripe || 'none';
     this.isPlayer = !!entry.isPlayer;
+    this.team = entry.team ?? -1;
     this.skill = entry.skill ?? 0.5;
     this.number = entry.number ?? slot + 1;
     this.P = physicsFor(entry.vehicle);
@@ -100,9 +101,11 @@ export class Race {
       const pt = this.track.pointAt(p.idx, p.lane);
       return { ...p, x: pt.x, z: pt.z, h: pt.h, cd: 0 };
     });
+    this.gripMul = opts.gripMul ?? 1;
     this.boxes = [];
-    for (const row of layout.itemRows) {
-      for (const lane of row.lanes) {
+    const rows = opts.layout ? layout.itemRows : layout.itemRows.filter((_, i) => i % 2 === 0); // rarer item boxes
+    for (const row of rows) {
+      for (const lane of (opts.layout ? row.lanes : row.lanes.filter((_, j) => j % 2 === 0 || row.lanes.length < 3))) {
         const pt = this.track.pointAt(row.idx, lane);
         this.boxes.push({ x: pt.x, z: pt.z, idx: row.idx, lane, cd: 0 });
       }
@@ -237,9 +240,9 @@ export class Race {
     let a = 0;
     const gm = this.gearbox(k, vf, thr, dt, vmaxEff);
     if (thr > 0 && vf < vmaxEff) a += P.accel * thr * gm * (1 - Math.pow(Math.max(vf, 0) / vmaxEff, 2));
-    if (k.boostT > 0) a += 38 * (vf < vmaxEff ? 1 : 0);
+    if (k.boostT > 0) a += 54 * (vf < vmaxEff ? 1 : 0);
     if (brk > 0) {
-      if (vf > 1.5) a -= 42 * brk;
+      if (vf > 1.5) a -= 62 * brk;
       else if (thr === 0) a -= 13 * brk * (vf > -9 ? 1 : 0);
     }
     if (thr === 0 && brk === 0) a -= vf * 0.1 + (Math.abs(vf) > 0.5 ? Math.sign(vf) * 1.4 : 0);
@@ -278,7 +281,7 @@ export class Race {
     k.steer += (steerIn - k.steer) * damp(sRate, dt);
     const zoneSteer = zone ? zone.steer : 1;
     // grip budget (m/s^2) from surface, zone, braking load and boost
-    let mu = SURF_MU[k.surface];
+    let mu = SURF_MU[k.surface] * this.gripMul;
     if (zone) mu = Math.min(mu, ZONE_MU[k.zone]);
     if (k.surface === 'road' && !zone && k.boostT > 0) mu *= 1.1;
     const D0 = P.aLat * 1.12 * mu * (1 - 0.28 * brk * clamp(vf / 15, 0, 1));
@@ -534,7 +537,7 @@ export class Race {
       for (const k of this.karts) {
         if (k.item || k.rollT > 0 || k.finished) continue;
         if (Math.hypot(k.x - b.x, k.z - b.z) < 3.3) {
-          b.cd = 5.5; k.rollT = 1.1;
+          b.cd = 18; k.rollT = 1.1;
           this.emit('box', { id: k.id, x: b.x, z: b.z });
           break;
         }
@@ -596,7 +599,7 @@ export class Race {
         t = this.time + remain / avg; est = true;
       }
       return {
-        id: k.id, name: k.name, vehicle: k.vehicle, color: k.color, isPlayer: k.isPlayer, skill: k.skill,
+        id: k.id, name: k.name, vehicle: k.vehicle, color: k.color, isPlayer: k.isPlayer, skill: k.skill, team: k.team,
         place: i + 1, time: t, estimated: est,
         bestLap: k.lapTimes.length ? Math.min(...k.lapTimes) : null, lapTimes: k.lapTimes.slice(),
         stats: k.stats,

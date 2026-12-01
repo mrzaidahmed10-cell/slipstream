@@ -1,0 +1,37 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script></head><body>
+<script type="module">
+// Dev page: ?kind=rain|storm|snow|fog|clear &q=low|medium|high &speed=50 &i=1 &flash=1 (force a lightning frame)
+import * as THREE from 'three';
+import { Weather } from '/js/render/weather.js';
+const q = new URLSearchParams(location.search);
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.toneMapping = THREE.ACESFilmicToneMapping; document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const bg = new THREE.Color(0x9bbbe0); scene.background = bg;
+scene.fog = new THREE.Fog(0x9bbbe0, 80, 420);
+const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x4a5a3a, 1.0), sun = new THREE.DirectionalLight(0xfff0d0, 2.2);
+sun.position.set(30, 50, 20); scene.add(hemi, sun);
+const road = new THREE.Mesh(new THREE.PlaneGeometry(12, 800).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x555a60, roughness: 0.8 }));
+road.position.z = 300; scene.add(road);
+const grass = new THREE.Mesh(new THREE.PlaneGeometry(800, 800).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4d6b3a }));
+grass.position.set(0, -0.05, 300); scene.add(grass);
+for (let i = 0; i < 20; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(2, 6, 2), new THREE.MeshStandardMaterial({ color: 0x335533 })); b.position.set(i % 2 ? 9 : -9, 3, 10 + i * 18); scene.add(b); }
+const car = new THREE.Mesh(new THREE.BoxGeometry(2, 0.9, 4.2), new THREE.MeshStandardMaterial({ color: 0xe0243a })); car.position.set(0, 0.6, 0); scene.add(car);
+const cam = new THREE.PerspectiveCamera(70, W / H, 0.5, 2000);
+cam.position.set(0, 3.6, -8); cam.lookAt(0, 1.5, 6);
+const w = new Weather(scene, cam, renderer, q.get('q') || 'high');
+w.onThunder = (d) => console.log('thunder', d.toFixed(2));
+w.set(q.get('kind') || 'rain', +(q.get('i') || 1));
+const speed = +(q.get('speed') || 40), info = { fog: scene.fog, sun, hemi };
+window.__w = w;
+let t = 0;
+// settle quickly for screenshots
+for (let i = 0; i < 400; i++) { t += 1 / 60; w.update(1 / 60, t, car.position, speed, 0, info); }
+if (q.get('flash')) { w.flashT = 0.0; w.strikeAmp = 1; w.update(0.001, t, car.position, speed, 0, info); }
+renderer.render(scene, cam);
+let last = performance.now();
+if (!q.get('flash')) (function loop() { const n = performance.now(); const dt = (n - last) / 1000; last = n; t += dt; w.update(dt, t, car.position, speed, 0, info); renderer.render(scene, cam); requestAnimationFrame(loop); })();
+window.__ready = true;
+</script></body></html>

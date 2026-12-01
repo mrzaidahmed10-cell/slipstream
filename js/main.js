@@ -7,6 +7,8 @@ import { api } from './api.js';
 import { HUD } from './ui/hud.js';
 import { Coach, $, $$ } from './ui/helpers.js';
 import { screens } from './ui/screens.js';
+import { screens2 } from './ui/screens2.js';
+import { settleRace } from './core/economy.js';
 import { logoMark } from './ui/icons.js';
 import { VEHICLES, PAINTS } from './core/vehicles.js';
 import { RACE_TRACKS, CUPS } from './core/tracks.js';
@@ -146,7 +148,10 @@ class App {
   // ------------------------------------------------------------ flows
   afterAuth() {
     this.applyAudio(); this.applyControls();
-    if (!store.profile.onboarded) this.screenGarage({ first: true }); else this.screenMenu();
+    if (!store.profile.onboarded) return this.screenGarage({ first: true });
+    const pc = new URLSearchParams(location.search).get('party');
+    if (pc) { history.replaceState(null, '', location.pathname); return this.screenParty(pc.toUpperCase().slice(0, 5)); }
+    this.screenMenu();
   }
   async runTutorialFlow() {
     await runTutorial(this);
@@ -171,14 +176,20 @@ class App {
     return fieldSkills(center, 7, 0.06);
   }
   // Common post-race bookkeeping → { summary, delta }
-  finishRace(res, { mode, difficulty }) {
+  finishRace(res, { mode, difficulty, team = null }) {
     const me = res.results.find((r) => r.isPlayer), p = store.profile;
     let ratingAfter = null, delta = null;
-    if (mode !== 'time' && difficulty === 'auto' && res.results.length > 1) { ratingAfter = updateRating(p.rating, me.place, res.results.length, p.racesPlayed); delta = ratingAfter - p.rating; }
+    if (mode !== 'time' && mode !== 'team' && difficulty === 'auto' && res.results.length > 1) { ratingAfter = updateRating(p.rating, me.place, res.results.length, p.racesPlayed); delta = ratingAfter - p.rating; }
     const summary = store.recordRace({ trackId: res.cfg.trackId, results: res.results, laps: res.cfg.laps, mode, ratingAfter });
     if (store.signedIn && summary) {
       if (summary.newLap) api.score({ track: res.cfg.trackId, mode: 'lap', time: summary.bestLap, vehicle: p.vehicle });
       if (summary.newRace) api.score({ track: res.cfg.trackId, mode: 'race', laps: res.cfg.laps, time: me.time, vehicle: p.vehicle });
+    }
+    if (summary) {
+      // team scoring: every place is worth (racers - place + 1) points
+      if (team) { const n = res.results.length, pts = [0, 0]; for (const r of res.results) if (r.team === 0 || r.team === 1) pts[r.team] += n - r.place + 1; summary.team = { pts, won: pts[0] > pts[1], tie: pts[0] === pts[1] }; }
+      const reward = settleRace(store.profile, { trackId: res.cfg.trackId, place: me.place, total: res.results.length, mode: mode === 'time' ? 'time' : 'race', weather: res.cfg.weatherKind, stats: { ...me.stats, collisions: me.stats.hits }, bestLapImproved: summary.newLap, teamWon: !!summary.team?.won, difficulty, laps: res.cfg.laps, finished: !me.estimated, isTeam: !!team });
+      store.update(reward.patch); summary.reward = reward;
     }
     return { summary, delta };
   }
@@ -187,15 +198,51 @@ class App {
     const o = { ...opts };
     this.lastRun = () => this.runQuick(o);
     const entries = this.buildField(this.fieldFor(o.difficulty), (Math.random() * 1e6) | 0);
-    const res = await this.playRace({ trackId: o.track, laps: o.laps, items: o.items, rubber: 0.5, entries, raceMode: 'race' });
+    const res = await this.playRace({ trackId: o.track, laps: o.laps, items: o.items, rubber: 0.5, entries, raceMode: 'race', weather: o.weather });
     if (!res) return;
     const { summary, delta } = this.finishRace(res, { mode: 'quick', difficulty: o.difficulty });
     this.screenResults({ ...res, summary, delta });
   }
+  // team field: team 0 = you + AI mates (blue), team 1 = AI rivals (red)
+  buildTeamField(size, difficulty, seed) {
+    const skills = this.fieldFor(difficulty).slice(0, size * 2 - 1);
+    const entries = this.buildField(skills, seed);
+    const blue = ['azure', 'indigo', 'teal'], red = ['crimson', 'tangerine', 'rose'];
+    const ai = entries.filter((e) => !e.isPlayer); let bi = 0, ri = 0;
+    ai.forEach((e, i) => { if (i < size - 1) { e.team = 0; e.color = blue[bi++ % 3]; } else { e.team = 1; e.color = red[ri++ % 3]; } });
+    const me = entries.find((e) => e.isPlayer); me.team = 0;
+    return entries;
+  }
+  async runTeam(opts) {
+    const o = { ...opts }, size = { '1v1': 1, '2v2': 2, '3v3': 3 }[o.team] || 2;
+    this.lastRun = () => this.runTeam(o);
+    const seed = (Math.random() * 1e6) | 0, entries = this.buildTeamField(size, o.difficulty, seed);
+    const res = await this.playRace({ trackId: o.track, laps: o.laps, items: o.items, rubber: 0.5, entries, raceMode: 'race', weather: o.weather, seed, teams: true });
+    if (!res) return;
+    const { summary, delta } = this.finishRace(res, { mode: 'team', difficulty: o.difficulty, team: true });
+    this.screenResults({ ...res, summary, delta: null });
+  }
+  async runPartyRace(code, party) {
+    const s = party.settings, size = { '1v1': 1, '2v2': 2, '3v3': 3 }[s.mode] || 0, seed = party.seed >>> 0;
+    const wait = Math.max(0, (party.startAt || 0) - (party.serverNow || 0));
+    const t0 = performance.now();
+    this.coach.toast(`Race starts in ${Math.ceil(wait / 1000)}…`, Math.max(800, wait));
+    await new Promise((r) => setTimeout(r, Math.max(0, wait - 1500)));
+    const entries = size ? this.buildTeamField(size, 'auto', seed) : this.buildField(this.fieldFor('auto'), seed);
+    if (size) { const mine = party.players.find((x) => x.me); const me = entries.find((x) => x.isPlayer); if (mine) me.team = mine.team; }
+    this.lastRun = null;
+    const res = await this.playRace({ trackId: s.track, laps: s.laps, items: true, rubber: 0.5, entries, raceMode: 'race', weather: s.weather === 'default' ? 'auto' : s.weather, seed, teams: !!size });
+    if (!res) return this.screenMenu();
+    const me = res.results.find((r) => r.isPlayer);
+    const { summary } = this.finishRace(res, { mode: 'party', difficulty: 'auto', team: !!size });
+    await api.partyResult(code, { pid: (localStorage.getItem('slipstream.pid') || ''), time: Math.min(2999, me.time), bestLap: me.bestLap || 0, place: me.place, finished: !me.estimated });
+    this.screenResults({ ...res, summary, delta: null });
+    const btn = document.querySelector('[data-act=menu]'); if (btn) { btn.textContent = 'Back to lobby'; btn.onclick = () => this.screenParty(code); }
+  }
   async runTimeTrial(opts) {
     const o = { ...opts };
     this.lastRun = () => this.runTimeTrial(o);
-    const res = await this.playRace({ trackId: o.track, laps: o.laps, items: false, rubber: 0, entries: [this.makeEntry(true, 0)], raceMode: 'time' });
+    const res = await this.playRace({ trackId: o.track, laps: o.laps, items: false, rubber: 0, entries: [this.makeEntry(true, 0)], raceMode: 'time', weather: o.weather });
     if (!res) return;
     const { summary } = this.finishRace(res, { mode: 'time', difficulty: 'none' });
     this.screenResults({ ...res, summary, delta: null });
@@ -208,7 +255,7 @@ class App {
     for (let i = 0; i < def.tracks.length; i++) {
       const entries = this.buildField(skills, seed);
       if (!cup.table.length) cup.table = entries.map((e) => ({ id: e.id, name: e.name, isPlayer: e.isPlayer, pts: 0, places: [], lastPlace: 0 }));
-      const res = await this.playRace({ trackId: def.tracks[i], laps: o.laps, items: o.items, rubber: 0.5, entries, raceMode: 'race' });
+      const res = await this.playRace({ trackId: def.tracks[i], laps: o.laps, items: o.items, rubber: 0.5, entries, raceMode: 'race', weather: o.weather || 'auto' });
       if (!res || this.cup !== cup) return;
       for (const r of res.results) { const row = cup.table.find((t) => t.id === r.id); if (row) { row.pts += POINTS[r.place - 1] || 0; row.places.push(r.place); row.lastPlace = r.place; } }
       const { summary, delta } = this.finishRace(res, { mode: 'gp', difficulty: o.difficulty });
@@ -218,7 +265,7 @@ class App {
     this.screenCupResults(cup);
   }
 }
-Object.assign(App.prototype, screens);
+Object.assign(App.prototype, screens, screens2);
 
 async function boot() {
   const boot = $('#boot'); $('.boot-logo', boot).innerHTML = logoMark;

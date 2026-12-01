@@ -2,10 +2,11 @@
 const TOKEN_KEY = 'slipstream.token', USER_KEY = 'slipstream.user';
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
 
-async function req(method, path, body, { timeout = 6000 } = {}) {
+async function req(method, path, body, opts = {}) {
+  const timeout = opts.timeout || 6000; // token is optional: guests (no token) work for party endpoints
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeout);
   const headers = { 'Content-Type': 'application/json' };
-  const tok = store.get(TOKEN_KEY); if (tok) headers.Authorization = 'Bearer ' + tok;
+  const tok = opts.noAuth ? null : store.get(TOKEN_KEY); if (tok) headers.Authorization = 'Bearer ' + tok;
   try {
     const r = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal });
     let data = null; try { data = await r.json(); } catch {}
@@ -26,5 +27,13 @@ export const api = {
   async saveProfile(profile) { return req('PUT', '/api/me', { profile }); },
   async score(body) { return req('POST', '/api/score', body); },
   async leaderboard(track, mode) { return req('GET', `/api/leaderboard?track=${encodeURIComponent(track)}&mode=${mode}`); },
+  // Party races (synchronized same-race lobbies; see functions/api/[[path]].js). Guests identify by a client-made pid.
+  partyCreate(b) { return req('POST', '/api/party', b); },
+  partyGet(code, pid) { return req('GET', `/api/party/${encodeURIComponent(code)}${pid ? '?pid=' + encodeURIComponent(pid) : ''}`); },
+  partyJoin(code, b) { return req('POST', `/api/party/${encodeURIComponent(code)}/join`, b); },
+  partyUpdate(code, b) { return req('POST', `/api/party/${encodeURIComponent(code)}/update`, b); },
+  partyStart(code, b) { return req('POST', `/api/party/${encodeURIComponent(code)}/start`, b); },
+  partyResult(code, b) { return req('POST', `/api/party/${encodeURIComponent(code)}/result`, b); },
+  partyLeave(code, b) { return req('POST', `/api/party/${encodeURIComponent(code)}/leave`, b); },
   clearSession() { store.set(TOKEN_KEY, null); store.set(USER_KEY, null); },
 };

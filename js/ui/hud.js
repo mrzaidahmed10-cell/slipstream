@@ -7,24 +7,55 @@ import { PAINT_BY_ID } from '../core/vehicles.js';
 const $ = (s, r = document) => r.querySelector(s);
 const TIER_COLORS = ['#7dd3ff', '#ffb02e', '#d27dff'];
 
+const MPH = 2.23694;
+const polar = (cx, cy, r, deg) => { const a = (deg - 90) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
+const arc = (cx, cy, r, a0, a1) => { const [x0, y0] = polar(cx, cy, r, a0), [x1, y1] = polar(cx, cy, r, a1); return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`; };
+const A0 = 225, A1 = 495; // 270 degree sweep, gap at the bottom
+function gaugeSVG() {
+  let ticks = '';
+  for (let i = 0; i <= 40; i++) {
+    const f = i / 40, a = A0 + (A1 - A0) * f, major = i % 5 === 0, r0 = major ? 112 : 117, [x0, y0] = polar(150, 150, r0, a), [x1, y1] = polar(150, 150, 124, a);
+    ticks += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" class="tk ${f > 0.86 ? 'red' : ''} ${major ? 'maj' : ''}"/>`;
+    if (major) { const [lx, ly] = polar(150, 150, 98, a); ticks += `<text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" class="tl ${f > 0.86 ? 'red' : ''}">${i / 5}</text>`; }
+  }
+  return `<svg viewBox="0 0 300 300" class="gsvg">
+    <defs><linearGradient id="gg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#34e0ff"/><stop offset=".6" stop-color="#7a6cff"/><stop offset="1" stop-color="#ff4fa8"/></linearGradient>
+    <radialGradient id="gbg" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="rgba(14,22,52,.88)"/><stop offset="1" stop-color="rgba(5,8,22,.9)"/></radialGradient></defs>
+    <circle cx="150" cy="150" r="136" fill="url(#gbg)" stroke="rgba(150,185,255,.25)" stroke-width="2"/>
+    <path d="${arc(150, 150, 134, A0, A1)}" class="rtrack"/>
+    <path id="g-rpm" d="${arc(150, 150, 134, A0, A1)}" class="rfill" pathLength="100" stroke-dasharray="0 100"/>
+    ${ticks}
+    <path d="${arc(150, 150, 72, A0 + 14, A1 - 14)}" class="ntrack"/>
+    <path id="g-nit" d="${arc(150, 150, 72, A0 + 14, A1 - 14)}" class="nfill" pathLength="100" stroke-dasharray="0 100"/>
+  </svg>`;
+}
+const GEAR_LET = ['N', '1', '2', '3', '4', '5', '6'];
+
 export class HUD {
   constructor(root) {
     this.root = root; this.el = {}; this.mini = null; this.track = null; this.trackPath = null; this.msgTimer = 0;
     root.innerHTML = `
       <div class="hud-top-left"><div class="pos"><span class="pos-n" id="h-pos">1</span><span class="pos-s" id="h-pos-s">st</span><span class="pos-of" id="h-total">/ 8</span></div>
         <div class="standings" id="h-stand"></div></div>
-      <div class="hud-top-right">
-        <div class="lapbox"><div class="lap-l">LAP</div><div class="lap-n"><b id="h-lap">1</b><i id="h-laps">/3</i></div></div>
-        <div class="timebox"><div id="h-time">0:00.00</div><div class="best" id="h-best"></div></div>
-        <canvas id="h-mini" width="260" height="260"></canvas>
-      </div>
-      <div class="hud-item" id="h-item"><div class="item-ring"><div class="item-ic" id="h-item-ic"></div><div class="item-ct" id="h-item-ct"></div></div><div class="item-name" id="h-item-name"></div></div>
+      <div class="hud-top-mid"><div class="pill lap"><small>LAP</small><b id="h-lap">1</b><i id="h-laps">/3</i></div>
+        <div class="pill time"><b id="h-time">0:00.00</b><small id="h-best"></small></div><div class="pill weather" id="h-wx"></div></div>
+      <div class="hud-top-right"><canvas id="h-mini" width="260" height="260"></canvas><div class="teamscore" id="h-team"></div></div>
+      <div class="hud-item" id="h-item"><div class="item-tag">ITEM</div><div class="item-ring"><div class="item-ic" id="h-item-ic"></div><div class="item-ct" id="h-item-ct"></div></div><div class="item-name" id="h-item-name"></div><div class="item-key"><kbd>E</kbd></div></div>
       <div class="hud-center"><div class="count" id="h-count"></div><div class="msg" id="h-msg"></div><div class="wrong" id="h-wrong">WRONG WAY</div></div>
-      <div class="hud-speed"><div class="drift-meter" id="h-drift"><i></i></div><div class="spd"><b id="h-spd">0</b><span>KM/H</span></div><div class="speed-bar"><i id="h-spd-bar"></i></div><div class="surface" id="h-surf"></div></div>
+      <div class="hud-gauge" id="h-gauge">
+        ${gaugeSVG()}
+        <div class="g-speed"><b id="h-spd">0</b><span>MPH</span></div>
+        <div class="g-gear"><small>GEAR</small><b id="h-gear">N</b></div>
+        <div class="g-rpm"><b id="h-rpm">0</b><small>RPM</small></div>
+        <div class="g-nit">NITRO</div>
+        <div class="surface" id="h-surf"></div>
+        <div class="drift-meter" id="h-drift"><i></i><u></u><u></u></div>
+      </div>
       <div class="speedlines" id="h-lines"></div><div class="vignette" id="h-vig"></div>`;
-    for (const id of ['h-pos', 'h-pos-s', 'h-total', 'h-stand', 'h-lap', 'h-laps', 'h-time', 'h-best', 'h-mini', 'h-item', 'h-item-ic', 'h-item-ct', 'h-item-name', 'h-count', 'h-msg', 'h-wrong', 'h-spd', 'h-spd-bar', 'h-drift', 'h-surf', 'h-lines', 'h-vig']) this.el[id] = $('#' + id, root);
+    for (const id of ['h-pos', 'h-pos-s', 'h-total', 'h-stand', 'h-lap', 'h-laps', 'h-time', 'h-best', 'h-mini', 'h-item', 'h-item-ic', 'h-item-ct', 'h-item-name', 'h-count', 'h-msg', 'h-wrong', 'h-spd', 'h-gear', 'h-rpm', 'h-rpm', 'g-rpm', 'g-nit', 'h-drift', 'h-surf', 'h-lines', 'h-vig', 'h-wx', 'h-team', 'h-gauge'].filter((x) => x !== 'g-rpm' && x !== 'g-nit')) this.el[id] = $('#' + id, root);
+    this.el.rpmArc = $('#g-rpm', root); this.el.nitArc = $('#g-nit', root);
     this.mini = this.el['h-mini'].getContext('2d');
-    this.last = {};
+    this.last = {}; this.rpmS = 0;
   }
   setTrack(trackId) {
     this.track = getTrack(trackId);
@@ -56,10 +87,15 @@ export class HUD {
     set('time', fmtTime(t), (v) => (E['h-time'].textContent = v));
     const best = s.lapTimes.length ? Math.min(...s.lapTimes) : null;
     set('best', best, (v) => (E['h-best'].textContent = v ? 'BEST ' + fmtTime(v) : ''));
-    const kmh = Math.round(s.speed * 3.6 * 1.6);
-    set('spd', kmh, (v) => (E['h-spd'].textContent = v));
-    E['h-spd-bar'].style.transform = `scaleX(${clamp(s.speedRatio / 1.2, 0, 1)})`;
-    E['h-spd-bar'].style.background = s.boosting ? 'linear-gradient(90deg,#ffb02e,#ff4f4f)' : '';
+    const mph = Math.round(Math.abs(s.speed) * MPH);
+    set('spd', mph, (v) => (E['h-spd'].textContent = v));
+    const rpm = clamp(s.rpm ?? 0.16, 0, 1.02); this.rpmS += (rpm - this.rpmS) * 0.5;
+    E.rpmArc.setAttribute('stroke-dasharray', `${(this.rpmS * 100).toFixed(1)} 100`);
+    E.rpmArc.classList.toggle('red', this.rpmS > 0.86);
+    set('rpm', Math.round(rpm * 80) * 100, (v) => (E['h-rpm'].textContent = v));
+    set('gear', s.speed < -1 ? 'R' : GEAR_LET[s.gear | 0] || 'N', (v) => { const g = E['h-gear']; g.textContent = v; g.classList.remove('pop'); void g.offsetWidth; g.classList.add('pop'); });
+    E.nitArc.setAttribute('stroke-dasharray', `${clamp(s.nitro ?? 0, 0, 1) * 100} 100`);
+    E['h-gauge'].classList.toggle('boost', !!s.boosting);
     // drift meter
     const dm = E['h-drift'];
     if (s.drifting) { const tier = s.tier; dm.classList.add('on'); dm.style.setProperty('--c', tier ? TIER_COLORS[tier - 1] : '#ffffff55'); dm.firstChild.style.transform = `scaleX(${clamp(s.driftTier / 3.6, 0, 1)})`; }
@@ -81,8 +117,9 @@ export class HUD {
     // standings
     const sk = s.order.map((o) => o.id + o.rank).join(',');
     set('stand', sk, () => {
-      const rows = s.order.slice(0, 8).map((o) => { const c = (PAINT_BY_ID[o.color] || { color: '#999' }).color; return `<div class="st ${o.isPlayer ? 'me' : ''}"><b>${o.rank}</b><i style="background:${c}"></i><span>${o.name}</span></div>`; });
+      const rows = s.order.slice(0, 8).map((o) => { const c = (PAINT_BY_ID[o.color] || { color: '#999' }).color; return `<div class="st ${o.isPlayer ? 'me' : ''} ${o.team != null ? 't' + o.team : ''}"><b>${o.rank}</b><i style="background:${c}"></i><span>${o.name}</span></div>`; });
       E['h-stand'].innerHTML = rows.join('');
+      if (E['h-team']) { const pts = [0, 0]; let any = false; for (const o of s.order) if (o.team != null && o.finished) { pts[o.team] += Math.max(0, 9 - o.rank); any = true; } E['h-team'].textContent = s.order.some((o) => o.team != null) ? `BLUE ${pts[0]} · RED ${pts[1]}` : ''; }
     });
     this.drawMini(s);
   }

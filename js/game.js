@@ -5,6 +5,7 @@ import { buildWorld } from './render/world.js';
 import { createVehicle, animateVehicle } from './render/vehicles.js';
 import { Effects } from './render/fx.js';
 import { Post } from './render/post.js';
+import { Weather } from './render/weather.js';
 import { glowTex, canvasTex } from './render/gfx.js';
 import { Race, COUNTDOWN, ITEM_INFO } from './core/race.js';
 import { getTrack } from './core/tracks.js';
@@ -21,10 +22,20 @@ const POST_LOOK = {
   forest: { bloom: 0.45, threshold: 1.0, vig: 0.34, sat: 1.12, con: 1.08, tint: [1, 1.02, 0.96] },
   city: { bloom: 0.85, threshold: 0.8, vig: 0.36, sat: 1.15, con: 1.1, tint: [0.98, 0.98, 1.05] },
 };
+export const WEATHER_GRIP = { clear: 1, rain: 0.8, storm: 0.68, snow: 0.74, fog: 0.96 };
+export function pickWeather(want, theme, seed = 1) {
+  if (want && want !== 'auto') return want;
+  const r = ((Math.sin(seed * 12.9898) * 43758.5453) % 1 + 1) % 1;
+  if (theme === 'winter') return r < 0.6 ? 'snow' : 'clear';
+  if (theme === 'desert') return r < 0.85 ? 'clear' : 'fog';
+  return r < 0.62 ? 'clear' : r < 0.8 ? 'rain' : r < 0.9 ? 'fog' : 'storm';
+}
 const CAM_MODES = [
   { name: 'Chase', dist: 7.4, height: 3.0, look: 7, lookY: 1.4, fov: 60 },
   { name: 'Far chase', dist: 10.6, height: 4.4, look: 9, lookY: 1.3, fov: 58 },
-  { name: 'Hood', hood: true, fov: 76 },
+  { name: 'Hood', hood: true, fov: 76, fwd: 0.55, h: 0.98 },
+  { name: 'Bumper', hood: true, fov: 84, fwd: 1.9, h: 0.5 },
+  { name: 'Overhead', dist: 5.5, height: 17, look: 2, lookY: 0.6, fov: 58 },
 ];
 const SURFACE_FX = {
   stadium: { dust: '#9a948a' }, desert: { dust: '#e2bd7e' }, winter: { dust: '#f2f7ff' },
@@ -42,7 +53,12 @@ export class Game {
     this.scene = null; this.world = null; this.race = null; this.cfg = null;
     this.visuals = new Map(); this.hazardMeshes = new Map(); this.projMeshes = new Map(); this.markers = [];
     this.acc = 0; this.last = 0; this.paused = false; this.running = false;
-    this.camMode = clamp(settings.camera | 0, 0, 2);
+    this.camMode = clamp(settings.camera | 0, 0, 4);
+    this.orbit = { yaw: 0, pitch: 0, drag: false };
+    { const cv = this.canvas, o = this.orbit; cv.addEventListener('contextmenu', (e) => e.preventDefault());
+      cv.addEventListener('pointerdown', (e) => { if (e.button === 2) { o.drag = true; cv.setPointerCapture(e.pointerId); } });
+      cv.addEventListener('pointermove', (e) => { if (o.drag) { o.yaw = clamp(o.yaw - e.movementX * 0.006, -3.2, 3.2); o.pitch = clamp(o.pitch + e.movementY * 0.004, -0.5, 0.9); } });
+      const up = (e) => { if (e.button === 2) o.drag = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', () => (o.drag = false)); }
     this.cam = { yaw: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 64, shake: 0, init: false, orbit: 0 };
     this.garage = null; this.snapT = 0; this.raf = 0; this.timeScale = 1; this.finishTimer = 0; this.resultsSent = false;
     this.tmpV = new THREE.Vector3();
@@ -74,6 +90,7 @@ export class Game {
   // ------------------------------------------------------------ scene management
   clearScene() {
     this.stopLoopSounds();
+    if (this.weather) { this.weather.dispose(); this.weather = null; this.audio.setWeather?.('clear', 0); }
     if (this.world) { this.world.dispose(); this.world = null; }
     if (this.garage) { this.garage.dispose(); this.garage = null; }
     for (const v of this.visuals.values()) v.dispose?.();
@@ -114,7 +131,14 @@ export class Game {
     this.clearScene();
     this.mode = 'race'; this.cfg = cfg; this.resultsSent = false; this.finishTimer = 0; this.paused = false;
     const track = await this.buildScene(cfg.trackId);
+    const wkind = pickWeather(cfg.weather, track.theme, cfg.seed ?? 1); cfg.weatherKind = wkind;
+    if (cfg.weather !== 'none') {
+      this.weather = new Weather(this.scene, this.camera, this.renderer, this.settings.quality);
+      this.weather.applyToWorld(this.world); this.weather.onThunder = (d) => this.audio.thunder?.(d);
+      this.weather.set(wkind, 1); this.audio.setWeather?.(wkind, 1);
+    }
     const race = new Race({
+      gripMul: WEATHER_GRIP[wkind] ?? 1,
       track, laps: cfg.laps, entries: cfg.entries, seed: cfg.seed ?? (Math.random() * 1e6) | 0, rubber: cfg.rubber ?? 0.5,
       items: cfg.items !== false, layout: cfg.layout, forceItem: cfg.forceItem, mode: cfg.raceMode || 'race',
     });
@@ -122,8 +146,9 @@ export class Game {
     this.race = race;
     this.world.setBoxes(race.boxes);
     for (const k of race.karts) { this.makeKartVisual(k); k.px = k.x; k.pz = k.z; k.ph = k.h; }
-    this.camMode = clamp(this.settings.camera | 0, 0, CAM_MODES.length - 1);
+    this.camMode = clamp(this.settings.camera | 0, 0, CAM_MODES.length - 1); this.orbit.yaw = this.orbit.pitch = 0;
     this.cam.init = false; this.acc = 0;
+    this.audio.setVehicle?.(race.player?.vehicle); this.audio.setCabinMode?.(CAM_MODES[this.camMode].hood ? 'hood' : 'chase');
     this.audio.startEngine();
     this.audio.startMusic(track.theme);
     this.world.gate.setLights(cfg.skipCountdown ? 0 : 4);
@@ -299,6 +324,7 @@ export class Game {
     this.updateMarkers(t);
     this.updateCamera(dt, t, alpha);
     this.world.update(dt, t, cam, this.focusPos());
+    if (this.weather) { const fk0 = this.focusKart(); this.weather.update(dt, t, this.focusPos(), Math.abs(fk0.speed), fk0.h, { fog: this.scene.fog, sun: this.world.sun, hemi: this.world.hemi }); }
     this.fx.update(dt);
     // gate countdown lights
     if (this.mode === 'race' && race.state === 'countdown') { const n = Math.ceil(-race.time); this.world.gate.setLights(clamp(4 - n, 0, 3)); }
@@ -460,6 +486,7 @@ export class Game {
 
   cycleCamera() {
     this.camMode = ((this.camMode ?? 0) + 1) % CAM_MODES.length;
+    this.audio.setCabinMode?.(CAM_MODES[this.camMode].hood ? 'hood' : 'chase');
     this.cam.init = false; this.cam.camKick = 0;
     try { this.settings.camera = this.camMode; } catch {}
     return CAM_MODES[this.camMode].name;
@@ -468,6 +495,7 @@ export class Game {
 
   updateCamera(dt, t, alpha) {
     const cam = this.camera, c = this.cam, race = this.race;
+    { const o = this.orbit; if (!o.drag) { const k2 = 1 - Math.exp(-(dt || 0.016) * 4.5); o.yaw -= o.yaw * k2; o.pitch -= o.pitch * k2; } }
     const k = this.focusKart();
     const vis = this.visuals.get(k.id); if (!vis) return;
     const kp = vis.v.root.position;
@@ -487,7 +515,7 @@ export class Game {
 
     // ---- hood / bumper camera
     if (M.hood && !look && !(race.player && race.player.finished)) {
-      const hp = this.tmpV.set(kp.x + fwdX * 0.55, 0.98 + kp.y * 0.5, kp.z + fwdZ * 0.55);
+      const hp = this.tmpV.set(kp.x + fwdX * M.fwd, M.h + kp.y * 0.5, kp.z + fwdZ * M.fwd);
       const lean = c.lat * 0.04;
       const targetYaw = kh + k.steer * -0.05 * speedRatio;
       c.yaw = c.init ? c.yaw + wrapPi(targetYaw - c.yaw) * damp(16, D) : targetYaw;
@@ -495,7 +523,8 @@ export class Game {
       c.shake = Math.max(0, c.shake - D * 2.8);
       const sh = c.shake * 0.3 * (this.settings.shake ?? 1);
       cam.position.set(hp.x + (Math.random() - 0.5) * sh, hp.y + bob + (Math.random() - 0.5) * sh * 0.6, hp.z + (Math.random() - 0.5) * sh);
-      c.look.set(cam.position.x + Math.sin(c.yaw) * 30, 0.9 + kp.y * 0.5 + c.accel * -0.004, cam.position.z + Math.cos(c.yaw) * 30);
+      const oy = c.yaw + this.orbit.yaw;
+      c.look.set(cam.position.x + Math.sin(oy) * 30, 0.9 + kp.y * 0.5 + c.accel * -0.004 + this.orbit.pitch * 25, cam.position.z + Math.cos(oy) * 30);
       cam.up.set(0, 1, 0); cam.lookAt(c.look); cam.rotateZ(-lean * 1.2 - (k.driftState === 2 ? -k.driftDir * 0.03 : 0));
       const f = M.fov + speedRatio * 12 + c.kick * 9; c.fov += (f - c.fov) * damp(4, D); c.init = true;
       this.applyFov(c.fov, 0.08);
@@ -511,7 +540,7 @@ export class Game {
     let fov = M.fov + ease * 13 + c.kick * 8 + (k.driftState === 2 ? 2 : 0);
     if (!c.init) { c.yaw = kh; c.pos.set(kp.x - fwdX * dist, height, kp.z - fwdZ * dist); c.fov = fov; c.init = true; c.roll = 0; }
     c.yaw += wrapPi(targetYaw - c.yaw) * damp(look ? 14 : 4.6, D);
-    let yawView = c.yaw, extra = 0;
+    let yawView = c.yaw + this.orbit.yaw, extra = 0;
     if (this.mode === 'race' && race.state === 'countdown') {
       const u = clamp(-race.time / COUNTDOWN, 0, 1), e = smoothstep(0, 1, u);
       extra = e * 2.6; dist *= 1 - 0.42 * e; height = lerp(height, 1.9, e);
@@ -520,7 +549,7 @@ export class Game {
     if (look) yawView += PI;
     const d = look ? 6.5 : dist;
     const tx = kp.x - Math.sin(yawView + extra) * d, tz = kp.z - Math.cos(yawView + extra) * d;
-    const ty = height + kp.y * 0.5;
+    const ty = height + kp.y * 0.5 + this.orbit.pitch * 9 + (M.name === 'Overhead' ? 0 : 0);
     const rate = c.skip ? 99 : 11;
     c.pos.x += (tx - c.pos.x) * damp(rate, D); c.pos.z += (tz - c.pos.z) * damp(rate, D); c.pos.y += (ty - c.pos.y) * damp(6, D);
     // never let the lag arm get closer than 70% of the target distance (stops the car swallowing the camera)
@@ -621,11 +650,12 @@ export class Game {
       time: race.time, state: race.state, mode: this.mode,
       lap, laps: race.laps, rank: p.rank, total: race.karts.length, speed: Math.abs(p.speed), speedRatio: clamp(Math.abs(p.speed) / p.P.vmax, 0, 1.4),
       item: p.item, itemCount: p.itemCount, itemInfo: info, rolling: p.rollT > 0,
+      rpm: p.rpm, gear: p.gear, nitro: clamp(p.boostT / 2.2, 0, 1), team: p.team, weather: this.weather ? this.weather.kind : 'clear',
       driftTier: p.driftState === 2 ? p.driftCharge : 0, drifting: p.driftState === 2, tier: p.driftTier, boosting: p.boostT > 0, boostPow: p.boostPow,
       wrong: p.wrongT > 1.2, surface: p.surface, zone: p.zone, shield: p.shieldT, finished: p.finished,
       lapStart: p.lapStart, lapTimes: p.lapTimes, countdown: race.state === 'countdown' ? Math.ceil(-race.time) : 0,
-      karts: race.karts.map((k) => ({ id: k.id, x: k.x, z: k.z, h: k.h, color: k.color, isPlayer: k.isPlayer, rank: k.rank, name: k.name, prog: k.prog, finished: k.finished })),
-      order: race.order.map((k) => ({ id: k.id, name: k.name, isPlayer: k.isPlayer, color: k.color, rank: k.rank, lap: Math.max(1, Math.min(race.laps, k.lapsDone + 1)), finished: k.finished })),
+      karts: race.karts.map((k) => ({ id: k.id, x: k.x, z: k.z, h: k.h, color: k.color, isPlayer: k.isPlayer, rank: k.rank, name: k.name, prog: k.prog, finished: k.finished, team: k.team })),
+      order: race.order.map((k) => ({ id: k.id, name: k.name, isPlayer: k.isPlayer, color: k.color, rank: k.rank, team: k.team, lap: Math.max(1, Math.min(race.laps, k.lapsDone + 1)), finished: k.finished })),
       player: p,
     };
   }

@@ -7,12 +7,17 @@ export const defaultProfile = () => ({
   name: 'Driver', vehicle: 'comet', color: 'crimson', stripe: 'dual',
   rating: 0.4, racesPlayed: 0, onboarded: false, tutorialDone: false, placementDone: false, difficulty: 'auto',
   bests: {}, cups: {}, stats: { wins: 0, podiums: 0, driftBoosts: 0, hits: 0, distance: 0 }, settings: { ...DEFAULT_SETTINGS },
+  coins: 500, owned: ['comet', 'pip'], ownedPaints: [], quests: { day: '', list: [] }, questStreak: 0, lastQuestDay: '', lifetimeCoins: 0, level: 1, xp: 0,
 });
 
 function merge(base, p) {
   const out = { ...base, ...p };
   out.stats = { ...base.stats, ...(p && p.stats) }; out.settings = { ...base.settings, ...(p && p.settings) };
   out.bests = { ...(p && p.bests) }; out.cups = { ...(p && p.cups) };
+  out.owned = Array.isArray(out.owned) && out.owned.length ? [...new Set(out.owned)] : [...base.owned];
+  out.ownedPaints = Array.isArray(out.ownedPaints) ? out.ownedPaints.slice() : [];
+  out.quests = out.quests && Array.isArray(out.quests.list) ? out.quests : { day: '', list: [] };
+  out.coins = clamp(Number.isFinite(+out.coins) ? +out.coins : base.coins, 0, 9999999);
   out.rating = clamp(+out.rating || 0.4, 0, 1);
   return out;
 }

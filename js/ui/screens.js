@@ -4,6 +4,7 @@ import { ICON, ITEM_ICONS, logoMark } from './icons.js';
 import { trackThumb } from './thumbs.js';
 import { store } from '../store.js';
 import { api } from '../api.js';
+import { buyVehicle, priceOf } from '../core/economy.js';
 import { VEHICLES, PAINTS, STRIPES, PAINT_BY_ID, VEHICLE_BY_ID } from '../core/vehicles.js';
 import { RACE_TRACKS, CUPS, TRACK_DEFS, getTrack } from '../core/tracks.js';
 import { trackMap, ZONE_COLORS } from './trackmap.js';
@@ -82,7 +83,7 @@ export const screens = {
     const el = this.show(`<div class="screen garage">
       <div class="side">
         <div class="top">${first ? '' : back()}<div><h2>${first ? 'Build your ride' : 'Garage'}</h2><div class="dim small">${first ? 'Pick a driver name and a vehicle. You can change these any time.' : 'Choose a vehicle and paint.'}</div></div></div>
-        <div class="field"><label for="nm">Driver name</label><input class="inp" id="nm" maxlength="14" value="${esc(name)}" spellcheck="false"></div>
+        ${first ? '' : `<div class="chip3 coins" style="align-self:flex-start">${'<svg viewBox="0 0 48 48" width="22"><circle cx="24" cy="24" r="17" fill="#ffc23a" stroke="#b97a00" stroke-width="3"/></svg>'}<b id="coinchip"></b></div>`}<div class="field"><label for="nm">Driver name</label><input class="inp" id="nm" maxlength="14" value="${esc(name)}" spellcheck="false"></div>
         <div><div class="sect">Vehicle</div><div class="vlist" id="vl"></div></div>
         <div class="panel pad col" style="gap:10px"><div class="dim small" id="vb"></div><div class="stats" id="st"></div></div>
         <div><div class="sect">Paint</div><div class="swatches" id="sw"></div></div>
@@ -93,12 +94,16 @@ export const screens = {
     await this.game.showGarage(sel);
     const draw = () => {
       const v = VEHICLE_BY_ID[sel.vehicle];
-      $('#vl', el).innerHTML = VEHICLES.map((x) => `<button class="vbtn ${x.id === sel.vehicle ? 'on' : ''}" data-v="${x.id}">${esc(x.name)}<small>${x.type}</small></button>`).join('');
+      const owned = (id) => (store.profile.owned || ['comet', 'pip']).includes(id) || (priceOf(id) || 0) === 0;
+      $('#vl', el).innerHTML = [...VEHICLES].sort((a, b) => (owned(b.id) - owned(a.id)) || ((a.price || 0) - (b.price || 0))).filter((x) => !first || owned(x.id)).map((x) => `<button class="vbtn ${x.id === sel.vehicle ? 'on' : ''} ${owned(x.id) ? '' : 'locked'}" data-v="${x.id}"><span>${esc(x.name)}<small>${esc(x.cls || x.type)}</small></span>${owned(x.id) ? '' : `<em class="price"><i class="ci">●</i>${(x.price || 600).toLocaleString()}</em>`}</button>`).join('');
+      const ow = owned(sel.vehicle), price = priceOf(sel.vehicle) || 0, can = (store.profile.coins || 0) >= price;
+      const bt = $('#done', el); bt.textContent = ow ? (first ? 'Continue' : 'Save') : `Buy for ${price.toLocaleString()} coins`; bt.disabled = !ow && !can; bt.classList.toggle('buy', !ow);
+      const cc = $('#coinchip', el); if (cc) cc.textContent = (store.profile.coins || 0).toLocaleString();
       $('#vb', el).textContent = v.blurb;
       $('#st', el).innerHTML = Object.entries(v.stats).map(([k, val]) => `<div class="stat"><span>${k}</span><div class="bar"><i style="width:${val * 100}%"></i></div></div>`).join('');
       $('#sw', el).innerHTML = PAINTS.map((c) => `<button class="sw ${c.id === sel.color ? 'on' : ''}" data-c="${c.id}" style="background:${c.color}" aria-label="${c.name}" title="${c.name}"></button>`).join('');
       $('#lv', el).innerHTML = STRIPES.map((s) => `<button class="opt ${s.id === sel.stripe ? 'on' : ''}" data-s="${s.id}">${s.name}</button>`).join('');
-      $('#vn', el).textContent = v.name; $('#vt', el).textContent = (v.type === 'car' ? 'Small car' : 'Kart') + ' · ' + PAINT_BY_ID[sel.color].name;
+      $('#vn', el).textContent = v.name; $('#vt', el).textContent = (v.cls || (v.type === 'car' ? 'Car' : 'Kart')) + ' · ' + PAINT_BY_ID[sel.color].name + (ow ? '' : ' · LOCKED');
       this.game.garageSet(sel);
     };
     el.addEventListener('click', (e) => {
@@ -107,7 +112,12 @@ export const screens = {
       this.audio.sfx('ui'); draw();
     });
     $('#done', el).onclick = () => {
-      this.audio.sfx('ui-ok'); name = $('#nm', el).value.trim().slice(0, 14) || 'Driver';
+      name = $('#nm', el).value.trim().slice(0, 14) || 'Driver';
+      if (!(store.profile.owned || []).includes(sel.vehicle) && (priceOf(sel.vehicle) || 0) > 0) {
+        const r = buyVehicle(store.profile, sel.vehicle); if (!r.ok) return this.coach.toast(r.error || 'Not enough coins', 1500);
+        store.update(r.patch); this.audio.sfx('pickup'); confetti(); this.coach.toast(`Purchased ${VEHICLE_BY_ID[sel.vehicle].name}!`, 1800); draw(); return;
+      }
+      this.audio.sfx('ui-ok');
       store.update({ name, vehicle: sel.vehicle, color: sel.color, stripe: sel.stripe });
       first ? this.screenIntro('tutorial') : this.screenMenu();
     };
@@ -195,12 +205,12 @@ export const screens = {
   screenSetup(mode) {
     this.setBack(() => this.screenMenu());
     const p = store.profile;
-    const opts = this.opts ||= { laps: p.settings.laps || 3, difficulty: p.difficulty || 'auto', items: true, track: 'apex', cup: 'sun' };
+    const opts = this.opts ||= { laps: p.settings.laps || 3, difficulty: p.difficulty || 'auto', items: true, track: 'apex', cup: 'sun', team: '2v2', weather: 'auto' };
     opts.difficulty = opts.difficulty || 'auto';
-    const title = { quick: 'Quick race', time: 'Time trial', gp: 'Grand Prix' }[mode];
+    const title = { quick: 'Quick race', time: 'Time trial', gp: 'Grand Prix', team: 'Team battle' }[mode];
     this.demoOff();
     const el = this.show(`<div class="screen shade-full">
-      <div class="top">${back()}<div><h2>${title}</h2><div class="dim small">${{ quick: 'Choose a track.', time: 'Just you and the clock. Chase a personal best.', gp: 'Three races, one cup. Points decide the champion.' }[mode]}</div></div></div>
+      <div class="top">${back()}<div><h2>${title}</h2><div class="dim small">${{ quick: 'Choose a track.', team: 'Your team earns points for every finishing place. Highest team total wins.', time: 'Just you and the clock. Chase a personal best.', gp: 'Three races, one cup. Points decide the champion.' }[mode]}</div></div></div>
       <div id="pick"></div>
       <div class="row wrap" style="gap:22px;margin:18px 0 90px" id="opts"></div>
       <div style="position:sticky;bottom:0;padding-top:14px;margin-top:auto;background:linear-gradient(0deg,rgba(5,8,20,.95) 60%,transparent)"><button class="btn primary wide" id="go" style="max-width:420px">Start</button></div></div>`);
@@ -216,6 +226,8 @@ export const screens = {
       const sl = $('.setup-left', el), ob = $('#opts', el); if (sl && ob && ob.parentNode !== sl) sl.appendChild(ob);
       const o = [];
       o.push(`<div><div class="sect">Laps</div><div class="opts">${[3, 5].map((n) => `<button class="opt ${opts.laps === n ? 'on' : ''}" data-laps="${n}">${n} laps</button>`).join('')}</div></div>`);
+      if (mode === 'team') o.push(`<div><div class="sect">Format</div><div class="opts">${['1v1', '2v2', '3v3'].map((m) => `<button class="opt ${opts.team === m ? 'on' : ''}" data-team="${m}">${m}</button>`).join('')}</div><div class="tiny dim" style="margin-top:6px">${{ '1v1': 'Head-to-head duel.', '2v2': 'You + 1 AI teammate vs 2 rivals.', '3v3': 'You + 2 AI teammates vs 3 rivals.' }[opts.team]}</div></div>`);
+      if (mode !== 'gp') o.push(`<div><div class="sect">Weather</div><div class="opts">${[['auto', 'Auto'], ['clear', 'Clear'], ['rain', 'Rain'], ['storm', 'Storm'], ['snow', 'Snow'], ['fog', 'Fog']].map(([k, l]) => `<button class="opt ${opts.weather === k ? 'on' : ''}" data-wx="${k}">${l}</button>`).join('')}</div></div>`);
       if (mode !== 'time') {
         o.push(`<div><div class="sect">Rival difficulty</div><div class="opts">${DIFFICULTIES.map((d) => `<button class="opt ${opts.difficulty === d.id ? 'on' : ''}" data-diff="${d.id}">${d.name}${d.id === 'auto' ? `<small>${classFor(p.rating).name}</small>` : ''}</button>`).join('')}</div><div class="tiny dim" style="margin-top:6px">${DIFFICULTIES.find((d) => d.id === opts.difficulty).blurb}</div></div>`);
         o.push(`<div><div class="sect">Items</div><div class="opts"><button class="opt ${opts.items ? 'on' : ''}" data-items="1">On</button><button class="opt ${!opts.items ? 'on' : ''}" data-items="0">Off</button></div></div>`);
@@ -224,11 +236,11 @@ export const screens = {
       $('#go', el).textContent = mode === 'gp' ? 'Start cup' : 'Start race';
     };
     el.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-track],[data-cup],[data-laps],[data-diff],[data-items]'); if (!b) return;
-      const d = b.dataset; if (d.track) opts.track = d.track; if (d.cup) opts.cup = d.cup; if (d.laps) opts.laps = +d.laps; if (d.diff) opts.difficulty = d.diff; if (d.items != null) opts.items = d.items === '1';
+      const b = e.target.closest('[data-track],[data-cup],[data-laps],[data-diff],[data-items],[data-team],[data-wx]'); if (!b) return;
+      const d = b.dataset; if (d.track) opts.track = d.track; if (d.cup) opts.cup = d.cup; if (d.laps) opts.laps = +d.laps; if (d.diff) opts.difficulty = d.diff; if (d.items != null) opts.items = d.items === '1'; if (d.team) opts.team = d.team; if (d.wx) opts.weather = d.wx;
       this.audio.sfx('ui'); draw();
     });
-    $('#go', el).onclick = () => { this.audio.sfx('ui-ok'); store.update({ difficulty: opts.difficulty }); mode === 'gp' ? this.runCup(opts) : mode === 'time' ? this.runTimeTrial(opts) : this.runQuick(opts); };
+    $('#go', el).onclick = () => { this.audio.sfx('ui-ok'); store.update({ difficulty: opts.difficulty }); mode === 'gp' ? this.runCup(opts) : mode === 'team' ? this.runTeam(opts) : mode === 'time' ? this.runTimeTrial(opts) : this.runQuick(opts); };
     draw();
   },
 
@@ -268,6 +280,8 @@ export const screens = {
             <div class="row wrap" style="gap:8px">${me.bestLap ? `<span class="chip">BEST LAP ${fmtTime(me.bestLap)}</span>` : ''}${summary?.newLap ? '<span class="badge">★ NEW PERSONAL BEST LAP</span>' : ''}${summary?.newRace ? '<span class="badge">★ NEW BEST RACE</span>' : ''}
             ${delta != null && Math.abs(delta) >= 0.002 ? `<span class="delta ${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '▲' : '▼'} Skill ${delta > 0 ? '+' : ''}${(delta * 100).toFixed(1)}</span>` : ''}</div></div></div>
         <div class="panel table">${results.map((r) => `<div class="r ${r.isPlayer ? 'me' : ''}"><b>${r.place}</b><i class="sw2" style="background:${(PAINT_BY_ID[r.color] || { color: '#999' }).color}"></i><span>${esc(r.name)}</span><span class="t">${r.time != null && !r.estimated ? fmtTime(r.time) : r.time != null ? '~' + fmtTime(r.time) : '—'}${gp ? ` · +${POINTS[r.place - 1] || 0}` : ''}</span></div>`).join('')}</div>
+        ${summary?.team ? `<div class="panel pad team-banner ${summary.team.won ? 'won' : ''}"><b>${summary.team.won ? 'TEAM VICTORY' : summary.team.tie ? 'TEAM DRAW' : 'TEAM DEFEAT'}</b><span class="a">Blue ${summary.team.pts[0]}</span><span class="b">Red ${summary.team.pts[1]}</span></div>` : ''}
+        ${summary?.reward ? `<div class="panel pad rewards"><div class="row"><b style="font:700 18px var(--disp)">REWARDS</b><span class="grow"></span><span class="rtot">+${summary.reward.rewards.total} <i class="ci">●</i></span></div>${summary.reward.rewards.lines.map((l) => `<div class="rl"><span>${esc(l.label)}</span><b>+${l.coins}</b></div>`).join('')}<div class="rl xp"><span>XP</span><b>+${summary.reward.xpGained}</b></div>${summary.reward.levelUp ? '<div class="lvup">LEVEL UP!</div>' : ''}${summary.reward.questsCompleted.map((q) => `<div class="qdone">✓ Challenge complete: ${esc(q.desc)} — claim in Daily Challenges</div>`).join('')}</div>` : ''}
         ${coachNote ? `<div class="dim small">${coachNote}</div>` : ''}
         <div class="row wrap">${gp ? `<button class="btn primary" data-act="next">${gp.raceNo < gp.of ? 'Next race' : 'See cup results'}</button>` : `<button class="btn primary" data-act="again">Race again</button>`}<button class="btn" data-act="menu">Menu</button></div>
       </div></div>`);
@@ -327,7 +341,7 @@ export const screens = {
         <div class="srow"><div><b>Steering style</b><div class="tiny dim">Buttons = arrow pads. Wheel = drag a steering wheel (touch or mouse). Both come with gas and brake pedals.</div></div><div class="opts" id="cs">${[['buttons', 'Buttons'], ['wheel', 'Wheel']].map(([v, l]) => `<button class="opt ${s.controls === v ? 'on' : ''}" data-cs="${v}">${l}</button>`).join('')}</div></div>
         <div class="srow"><div><b>On-screen controls</b><div class="tiny dim">Wheel, pedals and buttons on the screen. Auto shows them on touch devices only.</div></div><div class="opts" id="os">${[['auto', 'Auto'], ['on', 'Always'], ['off', 'Off']].map(([v, l]) => `<button class="opt ${s.onscreen === v ? 'on' : ''}" data-os="${v}">${l}</button>`).join('')}</div></div>
         <div class="srow"><div><b>Auto-accelerate (touch)</b><div class="tiny dim">Keep your foot down automatically; use the brake pedal to slow.</div></div><div class="opts" id="ag">${[[true, 'On'], [false, 'Off']].map(([v, l]) => `<button class="opt ${!!s.autoGas === v ? 'on' : ''}" data-ag="${v}">${l}</button>`).join('')}</div></div>
-        <div class="srow"><div><b>Camera</b><div class="tiny dim">Press V in a race (or the camera button) to switch any time.</div></div><div class="opts" id="cm">${['Chase', 'Far', 'Hood'].map((l, i) => `<button class="opt ${(s.camera | 0) === i ? 'on' : ''}" data-cm="${i}">${l}</button>`).join('')}</div></div>
+        <div class="srow"><div><b>Camera</b><div class="tiny dim">Press V in a race (or the camera button) to switch any time. Hold right mouse button to look around.</div></div><div class="opts" id="cm">${['Chase', 'Far', 'Hood', 'Bumper', 'Top'].map((l, i) => `<button class="opt ${(s.camera | 0) === i ? 'on' : ''}" data-cm="${i}">${l}</button>`).join('')}</div></div>
         <div class="srow"><div><b>Default rival difficulty</b></div><div class="opts" id="df">${DIFFICULTIES.map((d) => `<button class="opt ${store.profile.difficulty === d.id ? 'on' : ''}" data-d="${d.id}">${d.name}</button>`).join('')}</div></div>
         <div class="srow"><div><b>Skill check</b><div class="tiny dim">Retake the calibration races to reset your rating (${classFor(store.profile.rating).name}).</div></div><button class="btn sm" data-act="retake">Retake</button></div>
         <div class="srow"><div><b>Test drive</b><div class="tiny dim">Replay the tutorial.</div></div><button class="btn sm" data-act="tut">Replay</button></div>

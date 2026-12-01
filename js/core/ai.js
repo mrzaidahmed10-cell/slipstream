@@ -68,11 +68,11 @@ export function aiInput(k, race, dt) {
 
   // --- speed plan: slow for corners ahead using a braking envelope
   const drifting = k.driftState === 2;
-  const aLat = P.aLat * (0.72 + 0.3 * sk) * (drifting ? 1.3 : 1);
-  const decel = 23 + 7 * sk;
+  const aLat = P.aLat * (0.72 + 0.3 * sk) * (drifting ? 1.3 : 1) * Math.min(1, (race.gripMul ?? 1) * 1.08);
+  const decel = 36 + 10 * sk;
   let tv = P.vmax * (1 + k.boostPow) * k.speedMul * (k.rubberMul ?? 1);
   if (k.auto) tv *= 0.55;
-  const maxD = Math.min(240, (speed * speed) / (2 * decel) + 45);
+  const maxD = Math.min(300, (speed * speed) / (2 * decel) + 50);
   for (let d = 0; d <= maxD; d += 6) {
     const kk = Math.max(Math.abs(T.K[(k.idx + Math.round(d / T.step)) % N]), 1e-4);
     const vc = Math.sqrt(aLat / kk);
