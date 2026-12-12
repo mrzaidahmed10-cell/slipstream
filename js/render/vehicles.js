@@ -1,6 +1,7 @@
 // Procedural vehicle models (3 karts + 3 small cars). Static parts are merged per material
 // into a handful of meshes; wheels, head and steering wheel stay separate so they can animate.
-import { THREE, mergeGeometries, toCreasedNormals, canvasTex } from './gfx.js';
+import { THREE, mergeGeometries, toCreasedNormals, canvasTex, glowTex } from './gfx.js';
+import { FINISHES, RIMS, GLOWS, FLAMES, HELMETS } from '../core/customize.js';
 import { VEHICLE_BY_ID, PAINT_BY_ID } from '../core/vehicles.js';
 
 const V3 = THREE.Vector3;
@@ -155,18 +156,29 @@ function sharedMats() {
 }
 
 const paintCache = new Map();
-function paintMats(color, accent) {
-  const key = color + '|' + accent;
+function paintMats(color, accent, finish = 'gloss', helmet = null) {
+  const key = color + '|' + accent + '|' + finish + '|' + helmet;
   if (paintCache.has(key)) return paintCache.get(key);
+  const F = FINISHES.find((f) => f.id === finish) || FINISHES[0];
+  const paint = new THREE.MeshPhysicalMaterial({ color, metalness: F.m, roughness: F.r, clearcoat: F.cc, clearcoatRoughness: F.ccr });
+  if (F.sheen) { paint.iridescence = 0.9; paint.iridescenceIOR = 1.6; paint.iridescenceThicknessMinimum = 200; paint.iridescenceThicknessMaximum = 520; }
+  if (F.id === 'chrome') { paint.envMapIntensity = 1.6; }
   const o = {
-    paint: new THREE.MeshPhysicalMaterial({ color, metalness: 0.3, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.05 }),
+    paint,
     accent: new THREE.MeshPhysicalMaterial({ color: accent, metalness: 0.2, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.1 }),
     suit: new THREE.MeshStandardMaterial({ color: accent, roughness: 0.7 }),
-    helmet: new THREE.MeshPhysicalMaterial({ color, metalness: 0.3, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.04 }),
+    helmet: new THREE.MeshPhysicalMaterial({ color: helmet || color, metalness: 0.3, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.04 }),
     stripe: new THREE.MeshStandardMaterial({ color: accent, roughness: 0.4, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   };
   paintCache.set(key, o);
   return o;
+}
+const rimCache = new Map();
+function rimMaterial(R, color, emissive, base) {
+  const key = color + '|' + emissive; if (rimCache.has(key)) return rimCache.get(key);
+  const m = base.clone(); m.color.set(color); m.metalness = 0.9; m.roughness = 0.25;
+  if (emissive) { m.emissive = new THREE.Color(color); m.emissiveIntensity = emissive; }
+  rimCache.set(key, m); return m;
 }
 
 let _numberTex = new Map();
@@ -1471,10 +1483,13 @@ const MAT_FOR_KEY = (S, M_) => ({
 });
 
 // Returns { root, body, wheels, head, steerWheel, flames, shield, ... }
-export function createVehicle(vehicleId, { color = '#e0243a', accent = '#ffd23f', stripe = 'none', number = 1 } = {}) {
+export function createVehicle(vehicleId, { color = '#e0243a', accent = '#ffd23f', stripe = 'none', number = 1, look = null } = {}) {
   const bp = getBlueprint(vehicleId);
   const S = sharedMats();
-  const M_ = paintMats(color, accent);
+  look = look || {};
+  if (look.paint) color = look.paint; if (look.accent) accent = look.accent;
+  const helmetHex = (HELMETS.find((h) => h.id === look.helmet) || {}).color || null;
+  const M_ = paintMats(color, accent, look.finish || 'gloss', helmetHex);
   const mm = MAT_FOR_KEY(S, M_);
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -1507,7 +1522,8 @@ export function createVehicle(vehicleId, { color = '#e0243a', accent = '#ffd23f'
 
   // wheels
   const wheels = [];
-  const rimMat = S[bp.rimMat] || (bp.rimKind === 'rally' ? S.bronze : S.rimMetal);
+  let rimMat = S[bp.rimMat] || (bp.rimKind === 'rally' ? S.bronze : S.rimMetal);
+  { const R = RIMS.find((r) => r.id === look.rims); if (R && R.color) { const c = R.color === 'paint' ? color : R.color === 'accent' ? accent : R.color; rimMat = rimMaterial(0, c, R.emissive || 0, rimMat); } }
   for (const w of bp.wheels) {
     const wbp = wheelBlueprint(w.R, w.w, bp.rimKind);
     const pivot = new THREE.Group();
@@ -1582,7 +1598,16 @@ export function createVehicle(vehicleId, { color = '#e0243a', accent = '#ffd23f'
     flames.add(f);
   }
   flames.visible = false;
+  { const F = FLAMES.find((f) => f.id === look.flame); if (F && F.id !== 'amber') { flameMat.color.set(F.outer); flameCore.color.set(F.core); } }
   body.add(flames);
+  // underglow (lives on root so it stays flat on the road while the body flips)
+  let glow = null;
+  { const G = GLOWS.find((g) => g.id === look.glow);
+    if (G && G.color) {
+      const mat = new THREE.MeshBasicMaterial({ map: glowTex('#ffffff', 128), color: G.color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(bp.size.width * 2.1, bp.size.length * 1.55).rotateX(-PI / 2), mat);
+      mesh.position.y = 0.05; mesh.renderOrder = 1; root.add(mesh); glow = { mesh, mat, rainbow: !!G.rainbow };
+    } }
 
   // shield bubble
   const shield = new THREE.Mesh(
@@ -1594,7 +1619,7 @@ export function createVehicle(vehicleId, { color = '#e0243a', accent = '#ffd23f'
 
   return {
     root, body, wheels, head, steerWheel: col, flames, shield, size: bp.size, id: vehicleId, kind: bp.kind,
-    headBase: new V3(...bp.head.pos), flameMat, flameCore, helmet,
+    headBase: new V3(...bp.head.pos), flameMat, flameCore, helmet, glow,
   };
 }
 

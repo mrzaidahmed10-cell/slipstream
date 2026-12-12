@@ -48,11 +48,12 @@ export class HUD {
         <div class="g-gear"><small>GEAR</small><b id="h-gear">N</b></div>
         <div class="g-rpm"><b id="h-rpm">0</b><small>RPM</small></div>
         <div class="g-nit">NITRO</div>
+        <div class="g-jump" id="h-jump"><i></i><span>JUMP</span><kbd>J</kbd></div><div class="g-mode" id="h-mode"></div><div class="shiftlight" id="h-sl"></div>
         <div class="surface" id="h-surf"></div>
         <div class="drift-meter" id="h-drift"><i></i><u></u><u></u></div>
       </div>
       <div class="speedlines" id="h-lines"></div><div class="vignette" id="h-vig"></div>`;
-    for (const id of ['h-pos', 'h-pos-s', 'h-total', 'h-stand', 'h-lap', 'h-laps', 'h-time', 'h-best', 'h-mini', 'h-item', 'h-item-ic', 'h-item-ct', 'h-item-name', 'h-count', 'h-msg', 'h-wrong', 'h-spd', 'h-gear', 'h-rpm', 'h-rpm', 'g-rpm', 'g-nit', 'h-drift', 'h-surf', 'h-lines', 'h-vig', 'h-wx', 'h-team', 'h-gauge'].filter((x) => x !== 'g-rpm' && x !== 'g-nit')) this.el[id] = $('#' + id, root);
+    for (const id of ['h-pos', 'h-pos-s', 'h-total', 'h-stand', 'h-lap', 'h-laps', 'h-time', 'h-best', 'h-mini', 'h-item', 'h-item-ic', 'h-item-ct', 'h-item-name', 'h-count', 'h-msg', 'h-wrong', 'h-spd', 'h-gear', 'h-rpm', 'h-rpm', 'g-rpm', 'g-nit', 'h-drift', 'h-surf', 'h-lines', 'h-vig', 'h-wx', 'h-team', 'h-gauge', 'h-jump', 'h-mode', 'h-sl'].filter((x) => x !== 'g-rpm' && x !== 'g-nit')) this.el[id] = $('#' + id, root);
     this.el.rpmArc = $('#g-rpm', root); this.el.nitArc = $('#g-nit', root);
     this.mini = this.el['h-mini'].getContext('2d');
     this.last = {}; this.rpmS = 0;
@@ -94,6 +95,9 @@ export class HUD {
     E.rpmArc.classList.toggle('red', this.rpmS > 0.86);
     set('rpm', Math.round(rpm * 80) * 100, (v) => (E['h-rpm'].textContent = v));
     set('gear', s.speed < -1 ? 'R' : GEAR_LET[s.gear | 0] || 'N', (v) => { const g = E['h-gear']; g.textContent = v; g.classList.remove('pop'); void g.offsetWidth; g.classList.add('pop'); });
+    set('mode', s.manual ? 'M' : 'A', (v) => { E['h-mode'].textContent = v === 'M' ? 'MANUAL' : 'AUTO'; E['h-mode'].classList.toggle('man', v === 'M'); });
+    E['h-jump'].style.setProperty('--p', (s.jump ?? 1).toFixed(2)); E['h-jump'].classList.toggle('ready', (s.jump ?? 1) >= 1); E['h-jump'].classList.toggle('air', !!s.air);
+    E['h-sl'].className = 'shiftlight' + (this.rpmS > 0.9 ? ' red' : this.rpmS > 0.8 ? ' amber' : this.rpmS > 0.7 && s.manual ? ' green' : '');
     E.nitArc.setAttribute('stroke-dasharray', `${clamp(s.nitro ?? 0, 0, 1) * 100} 100`);
     E['h-gauge'].classList.toggle('boost', !!s.boosting);
     // drift meter

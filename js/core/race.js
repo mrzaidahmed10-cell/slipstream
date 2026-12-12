@@ -12,6 +12,8 @@ const DRIFT_TIERS = [
   { at: 3.6, time: 1.6, power: 0.46 },
 ];
 const GEAR_TOP = [0.26, 0.45, 0.64, 0.83, 1.0];
+const TAU = Math.PI * 2;
+export const JUMP = { vy: 11.5, g: 24, cd: 2.0, flipRate: 10.5 };
 const SURF_MU = { road: 1, kerb: 0.86, off: 0.62 };
 const ZONE_MU = { ice: 0.2, wet: 0.7, sand: 0.62 };
 const ZONE = {
@@ -35,7 +37,7 @@ export class Kart {
     this.name = entry.name;
     this.vehicle = entry.vehicle;
     this.color = entry.color;
-    this.stripe = entry.stripe || 'none';
+    this.stripe = entry.stripe || 'none'; this.look = entry.look || null;
     this.isPlayer = !!entry.isPlayer;
     this.team = entry.team ?? -1;
     this.skill = entry.skill ?? 0.5;
@@ -72,7 +74,8 @@ export class Kart {
     this.throttleEdgeAt = null;
     this.wallHit = 0;
     this.bumpT = 0;
-    this.stats = { hits: 0, driftBoosts: 0, wallHits: 0, itemsUsed: 0, offroad: 0 };
+    this.y = 0; this.vy = 0; this.air = false; this.airT = 0; this.jumpCd = 0; this.flipP = 0; this.flipR = 0; this.landT = 0; this.limiter = false;
+    this.stats = { flips: 0, jumps: 0, perfectShifts: 0, hits: 0, driftBoosts: 0, wallHits: 0, itemsUsed: 0, offroad: 0 };
   }
 }
 
@@ -93,7 +96,7 @@ export class Race {
     this.hazards = [];
     this.projectiles = [];
     this.nextId = 1;
-    this.input = { steer: 0, throttle: 0, brake: 0, drift: false, item: false, reset: false };
+    this.input = { steer: 0, throttle: 0, brake: 0, drift: false, item: false, reset: false, jump: false, gearUp: false, gearDn: false, manual: false };
     this.finishedAt = null;
     this.lastCount = 4;
     const layout = opts.layout || { itemRows: this.itemsOn ? this.track.itemRows : [], pads: this.track.pads };
@@ -168,26 +171,46 @@ export class Race {
   // ---------------------------------------------------------------- engine + gearbox
   // 5-speed automatic with a torque curve. Returns the multiplier applied to drive acceleration (averages ~1,
   // so overall pace is unchanged but you feel the gear changes: surge, dip at each shift, strong launch in 1st).
-  gearbox(k, vf, thr, dt, vmaxEff) {
+  gearbox(k, vf, thr, dt, vmaxEff, inp) {
     const RATIO = GEAR_TOP; // fraction of top speed reached at redline in each gear
     const top = Math.max(vmaxEff, 12) * 1.04;
+    const manual = !!(k.isPlayer && !k.auto && inp && inp.manual);
     let g = k.gear || 1;
     k.shiftT = Math.max(0, (k.shiftT || 0) - dt);
     const av = Math.max(vf, 0);
-    const n = () => clamp(av / (top * RATIO[g - 1]), 0, 1.15);
-    if (k.shiftT <= 0) {
+    const n = () => clamp(av / (top * RATIO[g - 1]), 0, 1.25);
+    k.manual = manual;
+    if (manual) {
+      const up = inp.gearUp && !k.prev.gUp, dn = inp.gearDn && !k.prev.gDn;
+      if (up && g < RATIO.length && k.shiftT <= 0) {
+        const r = n(); g++; k.shiftT = 0.14; k.shiftDir = 1;
+        const perfect = r > 0.8 && r < 1.02 && thr > 0;
+        this.emit('shift', { id: k.id, gear: g, dir: 1, perfect });
+        if (perfect) { this.boost(k, 0.5, 0.12); k.stats.perfectShifts++; this.emit('perfect-shift', { id: k.id }); }
+      } else if (dn && g > 1 && k.shiftT <= 0) {
+        g--; k.shiftT = 0.1; k.shiftDir = -1; this.emit('shift', { id: k.id, gear: g, dir: -1 });
+        if (n() > 1.05) { const d = 1 - Math.min(0.06, (n() - 1) * 0.12); k.vx *= d; k.vz *= d; } // over-rev: engine braking scrubs speed
+      }
+      if (g > 1 && av < 2.5) g = 1; // anti-stall
+    } else if (k.shiftT <= 0) {
       if (g < RATIO.length && n() > 0.93 && thr > 0) { g++; k.shiftT = 0.2; k.shiftDir = 1; this.emit('shift', { id: k.id, gear: g, dir: 1 }); }
       else if (g > 1 && n() < 0.46) { g--; k.shiftT = 0.12; k.shiftDir = -1; this.emit('shift', { id: k.id, gear: g, dir: -1 }); }
     }
     k.gear = g;
     const nr = n();
-    // displayed / audio rpm 0..1 (idle .16, redline 1). Clutch slip at launch, rev limiter bounce at the top.
+    k.limiter = manual && nr >= 1 && thr > 0;
     const target = 0.16 + 0.84 * (g === 1 ? Math.max(nr, thr * 0.5 * (av < 6 ? 1 : 0.2)) : nr) + (k.shiftT > 0.05 && k.shiftDir > 0 ? -0.18 : 0);
     k.rpm = (k.rpm ?? 0.16) + (clamp(target, 0.14, 1) - (k.rpm ?? 0.16)) * Math.min(1, dt * (thr > 0 ? 9 : 5));
-    const torque = 0.62 + 0.38 * Math.sin(Math.PI * clamp((nr - 0.1) / 0.95, 0, 1) * 0.92 + 0.12);
+    if (k.limiter) k.rpm = 0.96 + 0.04 * Math.sin(this.time * 70);
+    let torque = 0.62 + 0.38 * Math.sin(Math.PI * clamp((nr - 0.1) / 0.95, 0, 1) * 0.92 + 0.12);
     const gearBoost = 1.22 - 0.075 * (g - 1);
     let m = gearBoost * torque / 0.98;
     if (k.shiftT > 0 && k.shiftDir > 0) m *= 0.22; // torque cut during an upshift
+    if (manual) {
+      if (nr >= 1) { m = 0; const d = 1 - clamp((nr - 1) * 2.5, 0.1, 1) * dt * 2.5; k.vx *= d; k.vz *= d; } // rev limiter: fuel cut + engine braking
+      else if (nr < 0.3 && g > 1) m *= 0.45 + nr;         // lugging in too tall a gear
+      else if (nr > 0.62) m *= 1.1;                       // in the power band: a skilled driver out-accelerates the auto box
+    }
     return m;
   }
 
@@ -220,6 +243,25 @@ export class Race {
       if (k.spinT <= 0) { k.spinT = 0; k.spinAng = 0; k.invulnT = Math.max(k.invulnT, 1.6); this.emit('recover', { id: k.id }); }
     }
 
+    // jump + air time (separate from the drift hop): vertical state, flips while airborne, landing consequences
+    k.jumpCd = Math.max(0, k.jumpCd - dt); k.landT = Math.max(0, k.landT - dt);
+    if (live && !spinning && !k.air && inp.jump && !k.prev.jump && k.jumpCd <= 0) {
+      k.air = true; k.vy = JUMP.vy; k.y = 0.02; k.airT = 0; k.flipP = 0; k.flipR = 0; k.jumpCd = JUMP.cd; k.stats.jumps++;
+      if (k.driftState === 2) this.endDrift(k); else k.driftState = 0;
+      this.emit('jump', { id: k.id });
+    }
+    if (k.air) {
+      k.airT += dt; k.vy -= JUMP.g * dt; k.y += k.vy * dt;
+      const trick = k.isPlayer && inp.drift;
+      if (!trick) { // self-righting assist: finish whichever rotation is closest, so a released flip still lands
+        k.flipR += (Math.round(k.flipR / TAU) * TAU - k.flipR) * Math.min(1, dt * 5); k.flipP += (Math.round(k.flipP / TAU) * TAU - k.flipP) * Math.min(1, dt * 5);
+      }
+      if (trick) { // trick modifier: hold DRIFT in the air + steer / throttle to rotate
+        k.flipR += (Math.abs(inp.steer) > 0.35 ? Math.sign(inp.steer) : 0) * JUMP.flipRate * dt;
+        k.flipP += ((inp.throttle > 0.35 ? 1 : 0) - (inp.brake > 0.35 ? 1 : 0)) * JUMP.flipRate * dt;
+      }
+      if (k.y <= 0 && k.vy < 0) this.land(k);
+    }
     // surface
     const half = T.W[k.idx] / 2;
     const ao = Math.abs(k.off);
@@ -238,7 +280,8 @@ export class Race {
 
     // --- acceleration
     let a = 0;
-    const gm = this.gearbox(k, vf, thr, dt, vmaxEff);
+    if (k.air) { thr = 0; brk = 0; }
+    const gm = this.gearbox(k, vf, thr, dt, vmaxEff, inp);
     if (thr > 0 && vf < vmaxEff) a += P.accel * thr * gm * (1 - Math.pow(Math.max(vf, 0) / vmaxEff, 2));
     if (k.boostT > 0) a += 54 * (vf < vmaxEff ? 1 : 0);
     if (brk > 0) {
@@ -307,7 +350,7 @@ export class Race {
     const alpha = Math.atan2(vl2, Math.max(Math.abs(vf2), 7));
     const B = drifting ? 3.0 : 9, D = drifting ? D0 * 1.5 : D0;
     const Fy = -D * Math.sin(1.45 * Math.atan(B * alpha));
-    const nv = vl2 + Fy * dt;
+    const nv = k.air ? vl2 : vl2 + Fy * dt;
     vl2 = nv * vl2 < 0 ? nv * 0.15 : nv;
     k.vx = vf2 * nfx + vl2 * nrx; k.vz = vf2 * nfz + vl2 * nrz;
     k.aLon = (vf2 - (k.lastVf ?? vf2)) / dt; k.lastVf = vf2;
@@ -385,7 +428,24 @@ export class Race {
       if (inp.reset || k.stuckT > 3.2 || k.wrongT > 6 || k.surface === 'off' && k.stuckT > 1.8) this.respawn(k);
     }
 
-    k.prev.drift = driftKey; k.prev.item = !!inp.item;
+    k.prev.drift = driftKey; k.prev.item = !!inp.item; k.prev.jump = !!inp.jump; k.prev.gUp = !!inp.gearUp; k.prev.gDn = !!inp.gearDn;
+  }
+
+  land(k) {
+    const wrap = (a) => { const m = ((a % TAU) + TAU) % TAU; return m > Math.PI ? m - TAU : m; };
+    const eP = Math.abs(wrap(k.flipP)), eR = Math.abs(wrap(k.flipR));
+    const flips = Math.round(Math.abs(k.flipP) / TAU) + Math.round(Math.abs(k.flipR) / TAU);
+    const clean = eP < 1.0 && eR < 1.0, power = -k.vy;
+    k.air = false; k.y = 0; k.vy = 0; k.landT = 0.25;
+    if (!clean) {
+      k.vx *= 0.5; k.vz *= 0.5; k.bumpT = 0.4; k.wallHit = 0.25;
+      this.emit('crash-land', { id: k.id, power });
+    } else if (flips > 0) {
+      const f = Math.min(flips, 3);
+      this.boost(k, 0.7 + 0.5 * f, 0.26 + 0.07 * f); k.stats.flips += flips;
+      this.emit('flip', { id: k.id, flips });
+    } else this.emit('land', { id: k.id, power });
+    k.flipP = k.flipR = 0;
   }
 
   endDrift(k) {
@@ -408,7 +468,7 @@ export class Race {
     k.x = p.x; k.z = p.z; k.h = p.h; k.vx = 0; k.vz = 0; k.speed = 0; k.steer = 0; k.yaw = 0; k.slip = 0;
     k.off = 0; k.idx = i; k.lastF = i; k.stuckT = 0; k.wrongT = 0;
     k.spinT = 0; k.spinAng = 0; k.invulnT = 2.2; k.boostT = 0; k.boostPow = 0;
-    k.driftState = 0; k.driftCharge = 0; k.driftTier = 0;
+    k.driftState = 0; k.driftCharge = 0; k.driftTier = 0; k.air = false; k.y = 0; k.vy = 0; k.flipP = k.flipR = 0;
     this.emit('respawn', { id: k.id });
   }
 
@@ -493,6 +553,7 @@ export class Race {
       let consumed = false;
       for (const k of this.karts) {
         if (h.age < h.arm && k.id === h.owner) continue;
+        if (k.y > 0.7) continue;
         const dd = Math.hypot(k.x - h.x, k.z - h.z);
         if (dd < h.r + k.P.radius * 0.5) {
           if (h.type === 'mine') {
@@ -552,6 +613,7 @@ export class Race {
     for (let i = 0; i < ks.length; i++) {
       for (let j = i + 1; j < ks.length; j++) {
         const a = ks[i], b = ks[j];
+        if (Math.abs(a.y - b.y) > 1.3) continue;
         const dx = b.x - a.x, dz = b.z - a.z;
         const min = a.P.radius + b.P.radius;
         const d2 = dx * dx + dz * dz;

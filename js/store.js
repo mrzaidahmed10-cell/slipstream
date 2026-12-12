@@ -1,13 +1,14 @@
 // Player profile: local persistence per account (or guest) plus debounced cloud sync when signed in.
 import { api } from './api.js';
 import { clamp } from './core/util.js';
+import { cleanLook } from './core/customize.js';
 
-export const DEFAULT_SETTINGS = { quality: 'medium', master: 0.8, music: 0.45, sfx: 0.9, shake: 1, laps: 3, controls: 'buttons', onscreen: 'auto', autoGas: false, camera: 0 };
+export const DEFAULT_SETTINGS = { quality: 'medium', master: 0.8, music: 0.45, sfx: 0.9, shake: 1, laps: 3, controls: 'buttons', onscreen: 'auto', autoGas: false, camera: 0, manual: false };
 export const defaultProfile = () => ({
   name: 'Driver', vehicle: 'comet', color: 'crimson', stripe: 'dual',
   rating: 0.4, racesPlayed: 0, onboarded: false, tutorialDone: false, placementDone: false, difficulty: 'auto',
   bests: {}, cups: {}, stats: { wins: 0, podiums: 0, driftBoosts: 0, hits: 0, distance: 0 }, settings: { ...DEFAULT_SETTINGS },
-  coins: 500, owned: ['comet', 'pip'], ownedPaints: [], quests: { day: '', list: [] }, questStreak: 0, lastQuestDay: '', lifetimeCoins: 0, level: 1, xp: 0,
+  coins: 500, owned: ['comet', 'pip'], ownedPaints: [], ownedParts: [], look: null, quests: { day: '', list: [] }, questStreak: 0, lastQuestDay: '', lifetimeCoins: 0, level: 1, xp: 0,
 });
 
 function merge(base, p) {
@@ -16,6 +17,8 @@ function merge(base, p) {
   out.bests = { ...(p && p.bests) }; out.cups = { ...(p && p.cups) };
   out.owned = Array.isArray(out.owned) && out.owned.length ? [...new Set(out.owned)] : [...base.owned];
   out.ownedPaints = Array.isArray(out.ownedPaints) ? out.ownedPaints.slice() : [];
+  out.ownedParts = Array.isArray(out.ownedParts) ? out.ownedParts.slice() : [];
+  out.look = cleanLook(out.look);
   out.quests = out.quests && Array.isArray(out.quests.list) ? out.quests : { day: '', list: [] };
   out.coins = clamp(Number.isFinite(+out.coins) ? +out.coins : base.coins, 0, 9999999);
   out.rating = clamp(+out.rating || 0.4, 0, 1);

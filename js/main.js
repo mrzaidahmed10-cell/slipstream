@@ -9,6 +9,7 @@ import { Coach, $, $$ } from './ui/helpers.js';
 import { screens } from './ui/screens.js';
 import { screens2 } from './ui/screens2.js';
 import { settleRace } from './core/economy.js';
+import { ownedLook, defaultLook, FLAMES, GLOWS } from './core/customize.js';
 import { logoMark } from './ui/icons.js';
 import { VEHICLES, PAINTS } from './core/vehicles.js';
 import { RACE_TRACKS, CUPS } from './core/tracks.js';
@@ -49,7 +50,7 @@ class App {
     addEventListener('beforeunload', () => { store.flush?.(); });
   }
   nextCamera() { const n = this.game.cycleCamera(); store.updateSettings({ camera: this.game.camMode }); this.audio.sfx('ui-ok'); this.coach.toast('Camera: ' + n, 900); }
-  applyControls(p = store.profile) { const c = p.settings; this.input.configure({ scheme: c.controls, onscreen: c.onscreen, autoGas: c.autoGas }); }
+  applyControls(p = store.profile) { const c = p.settings; this.input.configure({ scheme: c.controls, onscreen: c.onscreen, autoGas: c.autoGas, manual: c.manual }); }
   applyAudio(p = store.profile) { const s = p.settings; this.audio.setVolumes({ master: s.master, music: s.music, sfx: s.sfx }); }
 
   // ------------------------------------------------------------ small UI helpers
@@ -86,7 +87,8 @@ class App {
   // ------------------------------------------------------------ entries
   makeEntry(isPlayer = true, slot = 0) {
     const p = store.profile;
-    return { id: 'me', name: p.name, vehicle: p.vehicle, color: p.color, stripe: p.stripe, skill: 0.5, number: 7, isPlayer: true, slot };
+    const look = ownedLook(p, p.look);
+    return { id: 'me', name: p.name, vehicle: p.vehicle, color: p.color, stripe: p.stripe, look, skill: 0.5, number: look.number, isPlayer: true, slot };
   }
   buildField(skills, seed = 1) {
     const r = rng(seed * 31 + 7), p = store.profile, n = skills.length;
@@ -95,6 +97,7 @@ class App {
     const entries = skills.map((skill, i) => ({
       id: 'ai' + i, name: names[i], vehicle: VEHICLES[Math.floor(r() * VEHICLES.length)].id, color: paints[i % paints.length].id,
       stripe: ['none', 'dual', 'chevron', 'checker'][Math.floor(r() * 4)], skill, number: i + 2, isPlayer: false, slot: slots[i],
+      look: { ...defaultLook(), finish: ['gloss', 'gloss', 'matte', 'metallic', 'pearl'][Math.floor(r() * 5)], rims: ['stock', 'black', 'match', 'accent', 'gold'][Math.floor(r() * 5)], flame: FLAMES[Math.floor(r() * FLAMES.length)].id, glow: r() < 0.25 ? GLOWS[1 + Math.floor(r() * 5)].id : 'none', number: 2 + Math.floor(r() * 97) },
     }));
     entries.push({ ...this.makeEntry(true, slots[n]) });
     return entries;
@@ -107,7 +110,7 @@ class App {
       this.raceCtl = { cfg, resolve }; this.finishedUi = false; this.paused = false;
       this.root.innerHTML = ''; this.setBack(null);
       this.hud.setTrack(cfg.trackId); this.hud.show(true);
-      this.applyControls(); this.input.refreshOnscreen(); const touch = this.input.onscreen; document.body.classList.toggle('touchmode', touch); $('#touch').hidden = !touch; $('#touch').dataset.scheme = this.input.scheme;
+      this.applyControls(); this.input.refreshOnscreen(); const touch = this.input.onscreen; document.body.classList.toggle('touchmode', touch); $('#touch').hidden = !touch; $('#touch').dataset.scheme = this.input.scheme; $('#touch').classList.toggle('manual', !!store.profile.settings.manual);
       const full = {
         ...cfg,
         onFrame: (snap) => this.hud.update(snap, cfg.hud || {}),
@@ -142,6 +145,9 @@ class App {
     else if (e.type === 'lap' && mine && race.mode !== 'tutorial') { const n = me.lapsDone + 1; if (n === race.laps) h.message('FINAL LAP', 'gold', 1800); else if (n > 1 && n < race.laps) h.message('LAP ' + n, '', 1200); }
     else if (e.type === 'finish' && mine && race.mode !== 'tutorial') h.message('FINISH!', 'gold', 3000);
     else if (e.type === 'hit' && mine) h.message('OUCH!', 'bad', 900);
+    else if (e.type === 'flip' && mine) h.message(e.flips > 1 ? e.flips + '× FLIP!' : 'FLIP BOOST!', 'gold', 1200);
+    else if (e.type === 'perfect-shift' && mine) h.message('PERFECT SHIFT', 'good', 800);
+    else if (e.type === 'crash-land' && mine) h.message('BAD LANDING', 'bad', 1000);
     else if (e.type === 'drift-boost' && mine && e.tier >= 3) h.message('MEGA TURBO', 'gold', 800);
   }
 

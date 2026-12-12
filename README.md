@@ -11,6 +11,8 @@ A fast, drift-heavy kart racer for the browser. Three.js, no build step.
 - HDR post-processing (bloom, MSAA, speed blur, per-map grading), gearbox + engine model, sampled engine/tyre audio
 - Weather (rain, storm, snow, fog), MPH gauge with RPM/gear/nitro, 5 camera modes (right-mouse drag to look around), rarer item boxes shown only when held
 - Team battles (1v1, 2v2, 3v3), private party codes (synchronized same-seed races, ranked in lobby), 13-vehicle Garage shop, coins, XP and daily challenges
+- Jump (J, 2 s cooldown) with air tricks: hold Drift in the air and steer / throttle to flip, land clean for a boost; manual gearbox (X / Z) with perfect-shift boosts and a rev limiter; first-person Cockpit camera
+- Garage customization: custom paint + accent colour pickers, finishes (matte → chrome), rims, underglow, boost-flame colours, helmet, race number; premium parts are bought with coins
 - Accounts + progress sync via Cloudflare Pages Functions + KV
 
 ## Deploy (Cloudflare Pages)

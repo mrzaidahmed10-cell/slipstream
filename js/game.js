@@ -7,7 +7,7 @@ import { Effects } from './render/fx.js';
 import { Post } from './render/post.js';
 import { Weather } from './render/weather.js';
 import { glowTex, canvasTex } from './render/gfx.js';
-import { Race, COUNTDOWN, ITEM_INFO } from './core/race.js';
+import { Race, COUNTDOWN, ITEM_INFO, JUMP } from './core/race.js';
 import { getTrack } from './core/tracks.js';
 import { PAINT_BY_ID, VEHICLES } from './core/vehicles.js';
 import { clamp, damp, lerp, wrapPi, smoothstep } from './core/util.js';
@@ -36,6 +36,7 @@ const CAM_MODES = [
   { name: 'Hood', hood: true, fov: 76, fwd: 0.55, h: 0.98 },
   { name: 'Bumper', hood: true, fov: 84, fwd: 1.9, h: 0.5 },
   { name: 'Overhead', dist: 5.5, height: 17, look: 2, lookY: 0.6, fov: 58 },
+  { name: 'Cockpit', cockpit: true, fov: 80 },
 ];
 const SURFACE_FX = {
   stadium: { dust: '#9a948a' }, desert: { dust: '#e2bd7e' }, winter: { dust: '#f2f7ff' },
@@ -89,6 +90,7 @@ export class Game {
 
   // ------------------------------------------------------------ scene management
   clearScene() {
+    try { this.camera.clearViewOffset(); } catch {}
     this.stopLoopSounds();
     if (this.weather) { this.weather.dispose(); this.weather = null; this.audio.setWeather?.('clear', 0); }
     if (this.world) { this.world.dispose(); this.world = null; }
@@ -118,7 +120,7 @@ export class Game {
 
   makeKartVisual(k) {
     const paint = PAINT_BY_ID[k.color] || { color: k.color, accent: '#ffffff' };
-    const v = createVehicle(k.vehicle, { color: paint.color, accent: paint.accent, stripe: k.stripe, number: k.number });
+    const v = createVehicle(k.vehicle, { color: paint.color, accent: paint.accent, stripe: k.stripe, number: (k.look && k.look.number) || k.number, look: k.look });
     this.scene.add(v.root);
     // blob shadow for low quality
     const vis = { v, px: k.x, pz: k.z, ph: k.h, hop: 0, spin: 0, tilt: 0, pitch: 0, last: { x: k.x, z: k.z, h: k.h } };
@@ -148,7 +150,7 @@ export class Game {
     for (const k of race.karts) { this.makeKartVisual(k); k.px = k.x; k.pz = k.z; k.ph = k.h; }
     this.camMode = clamp(this.settings.camera | 0, 0, CAM_MODES.length - 1); this.orbit.yaw = this.orbit.pitch = 0;
     this.cam.init = false; this.acc = 0;
-    this.audio.setVehicle?.(race.player?.vehicle); this.audio.setCabinMode?.(CAM_MODES[this.camMode].hood ? 'hood' : 'chase');
+    this.audio.setVehicle?.(race.player?.vehicle); this.audio.setCabinMode?.(CAM_MODES[this.camMode].hood || CAM_MODES[this.camMode].cockpit ? 'hood' : 'chase');
     this.audio.startEngine();
     this.audio.startMusic(track.theme);
     this.world.gate.setLights(cfg.skipCountdown ? 0 : 4);
@@ -240,7 +242,15 @@ export class Game {
     ring.position.y = 0.02;
     const floor = new THREE.Mesh(new THREE.CircleGeometry(60, 48).rotateX(-PI / 2), new THREE.MeshStandardMaterial({ color: 0x0a0e1c, roughness: 0.6, metalness: 0.3 }));
     floor.position.y = -0.45;
-    plat.add(disc, ring, floor); scene.add(plat);
+    // studio backdrop: curved wall with a horizon glow, light bars and a lit turntable
+    const wallTex = canvasTex(8, 256, (ctx, w, h) => { const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#05081a'); g.addColorStop(0.55, '#10204a'); g.addColorStop(0.78, '#2a5a9a'); g.addColorStop(0.86, '#6fd8ff'); g.addColorStop(0.9, '#1a2a55'); g.addColorStop(1, '#070a18'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); });
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(34, 34, 40, 48, 1, true), new THREE.MeshBasicMaterial({ map: wallTex, side: THREE.BackSide, fog: false }));
+    wall.position.y = 10;
+    const bars = new THREE.Group();
+    for (let i = 0; i < 14; i++) { const a2 = (i / 14) * PI * 2; const b = new THREE.Mesh(new THREE.BoxGeometry(0.35, 11, 0.2), new THREE.MeshBasicMaterial({ color: new THREE.Color(i % 2 ? 0x34e0ff : 0xff4fa8).multiplyScalar(1.6) })); b.position.set(Math.sin(a2) * 27, 8, Math.cos(a2) * 27); b.lookAt(0, 8, 0); bars.add(b); }
+    disc.material.color.set(0x2b3560); disc.material.roughness = 0.22;
+    const spot = new THREE.SpotLight(0xffffff, 90, 40, 0.55, 0.8, 1.6); spot.position.set(0, 14, 2); spot.target.position.set(0, 0, 0); scene.add(spot, spot.target);
+    plat.add(wall, bars, disc, ring, floor); scene.add(plat);
     const key = new THREE.DirectionalLight(0xfff0dd, 2.4); key.position.set(-6, 10, 7); key.castShadow = true; key.shadow.mapSize.set(1024, 1024);
     Object.assign(key.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 30 });
     const rim = new THREE.DirectionalLight(0x6ab8ff, 1.6); rim.position.set(7, 4, -8);
@@ -251,14 +261,16 @@ export class Game {
     this.audio.stopEngine();
     this.run();
   }
+  garageView(yaw) { const g = this.garage; if (!g) return; if (yaw == null) { g.auto = true; g.target = null; } else { g.auto = false; g.target = yaw; } }
+  garageDrag(dx, start) { const g = this.garage; if (!g) return; if (start) { g.auto = false; g.target = null; return; } g.yaw += dx; }
   garageSet(sel) {
     const g = this.garage; if (!g) return;
-    const key = [sel.vehicle, sel.color, sel.stripe, sel.number || 1].join('|');
+    const key = [sel.vehicle, sel.color, sel.stripe, JSON.stringify(sel.look || {})].join('|');
     if (g.sel === key) return;
     g.sel = key;
     if (g.vehicle) this.scene.remove(g.vehicle.root);
     const paint = PAINT_BY_ID[sel.color] || PAINT_BY_ID.crimson;
-    g.vehicle = createVehicle(sel.vehicle, { color: paint.color, accent: paint.accent, stripe: sel.stripe, number: sel.number || 1 });
+    g.vehicle = createVehicle(sel.vehicle, { color: paint.color, accent: paint.accent, stripe: sel.stripe, number: (sel.look && sel.look.number) || sel.number || 1, look: sel.look });
     g.vehicle.root.position.y = 0.0;
     this.scene.add(g.vehicle.root);
     g.pop = 1;
@@ -298,14 +310,19 @@ export class Game {
   updateGarage(dt, t) {
     const g = this.garage; if (!g || !g.vehicle) return;
     if (g.auto) g.yaw += dt * 0.35;
+    else if (g.target != null) { g.yaw += wrapPi(g.target - g.yaw) * Math.min(1, dt * 6); }
     g.pop = Math.max(0, (g.pop || 0) - dt * 3);
     const s = 1 + g.pop * 0.06 * Math.sin(g.pop * 9);
     g.vehicle.root.rotation.y = g.yaw; g.vehicle.root.scale.setScalar(s);
     g.vehicle.root.position.y = 0.04 + Math.sin(t * 1.5) * 0.01;
     animateVehicle(g.vehicle, { speed: 2, steer: Math.sin(t * 0.8) * 0.4, dt, boost: 0 });
     const sz = Math.max(g.vehicle.size.length, 3.4);
-    this.camera.fov = 38; this.camera.updateProjectionMatrix();
-    this.camera.position.set(Math.sin(0.55) * sz * 2.1, sz * 0.62, Math.cos(0.55) * sz * 2.1 + 0.5);
+    this.camera.fov = 38;
+    { const W = this.canvas.clientWidth || 1280, H = this.canvas.clientHeight || 720;
+      if (W / H < 0.9) this.camera.setViewOffset(W, H, 0, H * 0.3, W, H); else this.camera.clearViewOffset(); }
+    this.camera.updateProjectionMatrix();
+    const zoom = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight) < 0.9 ? 1.65 : 1;
+    this.camera.position.set(Math.sin(0.55) * sz * 2.1 * zoom, sz * 0.62 * zoom, Math.cos(0.55) * sz * 2.1 * zoom + 0.5);
     this.camera.lookAt(0, 0.85, 0);
     g.ring.material.color.setHSL((t * 0.05) % 1, 0.8, 0.6);
   }
@@ -387,12 +404,15 @@ export class Game {
     if (k.driftState === 1 && k.hopT > 0) hop = Math.sin((1 - k.hopT / 0.16) * PI) * 0.5;
     if (k.spinT > 0) { hop = Math.sin(Math.min(1, (1.0 - k.spinT) * 2.2) * PI) * 1.1 * clamp(k.spinT, 0, 1); }
     const bump = Math.sin(t * 38 + k.slot) * 0.012 * speedRatio * (k.surface === 'off' ? 3 : 1);
-    root.position.set(x, hop + bump, z);
+    root.position.set(x, hop + bump + k.y, z);
     root.rotation.set(0, h, 0);
-    v.body.rotation.set(vis.pitch, vis.slide + (k.spinT > 0 ? k.spinAng : 0), vis.tilt);
+    v.body.rotation.set(vis.pitch + (k.air ? k.flipP : 0), vis.slide + (k.spinT > 0 ? k.spinAng : 0), vis.tilt + (k.air ? k.flipR : 0));
     const hoodHide = k.isPlayer && this.mode === 'race' && CAM_MODES[this.camMode ?? 0].hood && !this.input.state.look && !k.finished;
+    const inCockpit = k.isPlayer && this.mode === 'race' && CAM_MODES[this.camMode ?? 0].cockpit && !this.input.state.look && !k.finished;
+    v.head.visible = !inCockpit;
     root.visible = hoodHide ? false : k.invulnT > 0 && k.shieldT <= 0 && k.spinT <= 0 ? Math.floor(t * 14) % 2 === 0 : true;
     animateVehicle(v, { speed: k.speed, steer: k.steer, dt: dt || 0.016, boost: k.boostT > 0 ? clamp(k.boostT * 1.4, 0, 1) : 0, lookBack: k.isPlayer && this.input.state.look });
+    if (v.glow) { const gl = v.glow; gl.mesh.position.y = 0.05; const pulse = 0.78 + 0.22 * Math.sin(t * 3 + k.slot); gl.mat.opacity = pulse * (k.air ? 0.45 : 1); if (gl.rainbow) gl.mat.color.setHSL((t * 0.25 + k.slot * 0.13) % 1, 1, 0.55); }
     v.shield.visible = k.shieldT > 0;
     if (v.shield.visible) { v.shield.scale.setScalar(1 + Math.sin(t * 8) * 0.03); v.shield.material.opacity = k.shieldT < 2 && Math.floor(t * 8) % 2 ? 0.08 : 0.24; }
     // item overhead marker (AI only: small spinning icon for readability)
@@ -486,7 +506,7 @@ export class Game {
 
   cycleCamera() {
     this.camMode = ((this.camMode ?? 0) + 1) % CAM_MODES.length;
-    this.audio.setCabinMode?.(CAM_MODES[this.camMode].hood ? 'hood' : 'chase');
+    this.audio.setCabinMode?.(CAM_MODES[this.camMode].hood || CAM_MODES[this.camMode].cockpit ? 'hood' : 'chase');
     this.cam.init = false; this.cam.camKick = 0;
     try { this.settings.camera = this.camMode; } catch {}
     return CAM_MODES[this.camMode].name;
@@ -512,6 +532,23 @@ export class Game {
     c.accel = lerp(c.accel ?? 0, clamp(dv, -40, 40), damp(5, D));
     c.lat = lerp(c.lat ?? 0, clamp(k.slip * 0.1 + k.steer * speedRatio * 0.9, -1.5, 1.5), damp(6, D));
     c.kick = lerp(c.kick ?? 0, boosting ? 1 : 0, damp(boosting ? 7 : 2.4, D));
+
+    // ---- cockpit: eyes at the driver's head, the whole vehicle (body, wheel, mirrors) stays visible and rotates with flips
+    const cockpitOn = M.cockpit && !look && !(race.player && race.player.finished);
+    if (cockpitOn) {
+      const v = vis.v; v.root.updateMatrixWorld(true);
+      const eye = v.body.localToWorld(this.tmpV.copy(v.headBase).add(new THREE.Vector3(0, 0.16, -0.03)));
+      const q = v.body.getWorldQuaternion(this.tmpQ || (this.tmpQ = new THREE.Quaternion()));
+      c.shake = Math.max(0, c.shake - D * 2.8);
+      const sh = c.shake * 0.12 * (this.settings.shake ?? 1) + (k.surface === 'off' ? 0.012 * speedRatio : 0.002 * speedRatio);
+      cam.position.set(eye.x + (Math.random() - 0.5) * sh, eye.y + (Math.random() - 0.5) * sh, eye.z + (Math.random() - 0.5) * sh);
+      cam.quaternion.copy(q).multiply(this.tmpQ2 || (this.tmpQ2 = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, PI, 0))));
+      const o = this.orbit; cam.rotateY(-o.yaw * 0.9); cam.rotateX(o.pitch * 0.8);
+      cam.rotateZ(-c.lat * 0.02 * (this.settings.shake ?? 1));
+      const f = M.fov + speedRatio * 14 + c.kick * 10; c.fov += (f - c.fov) * damp(4, D); c.init = true;
+      this.applyFov(c.fov, 0.05);
+      return;
+    }
 
     // ---- hood / bumper camera
     if (M.hood && !look && !(race.player && race.player.finished)) {
@@ -615,6 +652,11 @@ export class Game {
         case 'shield-pop': if (mine) a.sfx('pop'); if (k) this.fx.burst(k.x, 1, k.z, '#6ab8ff', 24); break;
         case 'lap': if (mine) a.sfx(e.lap === race.laps - 1 ? 'final-lap' : 'lap'); break;
         case 'shift': if (mine && e.dir > 0) a.sfx('shift'); break;
+        case 'perfect-shift': if (mine) { a.sfx('tier', { tier: 2 }); } break;
+        case 'jump': if (mine) { a.sfx('hop'); this.cam.shake = Math.max(this.cam.shake, 0.3); } if (k) { this.fx.burst(k.x, 0.3, k.z, '#d8dce6', 8); } break;
+        case 'land': if (mine) { a.sfx('wall', { power: Math.min(8, e.power) }); this.cam.shake = Math.max(this.cam.shake, clamp(e.power / 14, 0.2, 0.8)); } if (k) this.fx.burst(k.x, 0.2, k.z, '#e8e8f0', 10); break;
+        case 'flip': if (mine) { a.sfx('boost'); this.cam.shake = Math.max(this.cam.shake, 0.7); } if (k) this.fx.burst(k.x, 0.4, k.z, '#7dd3ff', 18); break;
+        case 'crash-land': if (mine) { a.sfx('hit'); this.cam.shake = 1.2; } if (k) this.fx.burst(k.x, 0.4, k.z, '#ffb02e', 16); break;
         case 'finish': if (mine) a.sfx('finish'); break;
         case 'respawn': if (mine) a.sfx('respawn'); break;
       }
@@ -650,7 +692,7 @@ export class Game {
       time: race.time, state: race.state, mode: this.mode,
       lap, laps: race.laps, rank: p.rank, total: race.karts.length, speed: Math.abs(p.speed), speedRatio: clamp(Math.abs(p.speed) / p.P.vmax, 0, 1.4),
       item: p.item, itemCount: p.itemCount, itemInfo: info, rolling: p.rollT > 0,
-      rpm: p.rpm, gear: p.gear, nitro: clamp(p.boostT / 2.2, 0, 1), team: p.team, weather: this.weather ? this.weather.kind : 'clear',
+      rpm: p.rpm, gear: p.gear, manual: p.manual, limiter: p.limiter, air: p.air, jump: clamp(1 - p.jumpCd / JUMP.cd, 0, 1), nitro: clamp(p.boostT / 2.2, 0, 1), team: p.team, weather: this.weather ? this.weather.kind : 'clear',
       driftTier: p.driftState === 2 ? p.driftCharge : 0, drifting: p.driftState === 2, tier: p.driftTier, boosting: p.boostT > 0, boostPow: p.boostPow,
       wrong: p.wrongT > 1.2, surface: p.surface, zone: p.zone, shield: p.shieldT, finished: p.finished,
       lapStart: p.lapStart, lapTimes: p.lapTimes, countdown: race.state === 'countdown' ? Math.ceil(-race.time) : 0,

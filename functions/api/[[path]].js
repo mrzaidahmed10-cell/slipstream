@@ -35,7 +35,14 @@ function safeEqual(a, b) {
 const validUser = (u) => typeof u === 'string' && /^[a-z0-9_]{3,16}$/.test(u);
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-const ID_RE = /^[a-z0-9_]{1,16}$/; // vehicle/paint ids: format-checked, not looked up (keeps the server decoupled from the client roster)
+const ID_RE = /^[a-z0-9_:]{1,24}$/;
+const HEXC = /^#[0-9a-fA-F]{6}$/, IDW = /^[a-z0-9_]{1,12}$/;
+function sanitizeLook(l) {
+  const d = { paint: null, accent: null, finish: 'gloss', rims: 'stock', glow: 'none', flame: 'amber', helmet: 'match', number: 7 };
+  if (!l || typeof l !== 'object') return d;
+  const id = (v, f) => (typeof v === 'string' && IDW.test(v) ? v : f);
+  return { paint: HEXC.test(l.paint) ? l.paint.toLowerCase() : null, accent: HEXC.test(l.accent) ? l.accent.toLowerCase() : null, finish: id(l.finish, d.finish), rims: id(l.rims, d.rims), glow: id(l.glow, d.glow), flame: id(l.flame, d.flame), helmet: id(l.helmet, d.helmet), number: Math.max(1, Math.min(99, Math.floor(+l.number) || 7)) };
+} // vehicle/paint ids: format-checked, not looked up (keeps the server decoupled from the client roster)
 function idList(v, dflt) {
   if (!Array.isArray(v)) return dflt.slice();
   const out = [...new Set(v.filter((x) => typeof x === 'string' && ID_RE.test(x)))].slice(0, 40);
@@ -69,7 +76,7 @@ function sanitizeProfile(p = {}) {
     coins: Math.floor(num(p.coins, 0, 9999999, 500)), lifetimeCoins: Math.floor(num(p.lifetimeCoins, 0, 1e9, 0)),
     level: Math.floor(num(p.level, 1, 99, 1)), xp: Math.floor(num(p.xp, 0, 1e9, 0)),
     questStreak: Math.floor(num(p.questStreak, 0, 9999, 0)), lastQuestDay: DAY_RE.test(p.lastQuestDay) ? p.lastQuestDay : '',
-    owned: idList(p.owned, ['comet', 'pip']), ownedPaints: idList(p.ownedPaints, []),
+    owned: idList(p.owned, ['comet', 'pip']), ownedPaints: idList(p.ownedPaints, []), ownedParts: idList(p.ownedParts, []), look: sanitizeLook(p.look),
     quests: sanitizeQuests(p.quests),
   };
   if (p.bests && typeof p.bests === 'object') for (const t of TRACKS) { const b = p.bests[t]; if (b) out.bests[t] = { lap: num(b.lap, 0, 9999, 0) || null, race: num(b.race, 0, 99999, 0) || null }; }
@@ -77,7 +84,7 @@ function sanitizeProfile(p = {}) {
   if (p.stats && typeof p.stats === 'object') for (const k of ['wins', 'podiums', 'driftBoosts', 'hits', 'distance']) out.stats[k] = num(p.stats[k], 0, 1e9, 0);
   if (p.settings && typeof p.settings === 'object') {
     const s = p.settings;
-    out.settings = { quality: ['low', 'medium', 'high'].includes(s.quality) ? s.quality : 'medium', master: num(s.master, 0, 1, 0.8), music: num(s.music, 0, 1, 0.45), sfx: num(s.sfx, 0, 1, 0.9), shake: num(s.shake, 0, 1, 1), laps: [3, 5].includes(+s.laps) ? +s.laps : 3, controls: s.controls === 'wheel' ? 'wheel' : 'buttons', onscreen: ['auto', 'on', 'off'].includes(s.onscreen) ? s.onscreen : 'auto', autoGas: !!s.autoGas, camera: [0, 1, 2, 3, 4].includes(+s.camera) ? +s.camera : 0 };
+    out.settings = { quality: ['low', 'medium', 'high'].includes(s.quality) ? s.quality : 'medium', master: num(s.master, 0, 1, 0.8), music: num(s.music, 0, 1, 0.45), sfx: num(s.sfx, 0, 1, 0.9), shake: num(s.shake, 0, 1, 1), laps: [3, 5].includes(+s.laps) ? +s.laps : 3, controls: s.controls === 'wheel' ? 'wheel' : 'buttons', onscreen: ['auto', 'on', 'off'].includes(s.onscreen) ? s.onscreen : 'auto', autoGas: !!s.autoGas, camera: [0, 1, 2, 3, 4, 5].includes(+s.camera) ? +s.camera : 0, manual: !!s.manual };
   }
   return out;
 }

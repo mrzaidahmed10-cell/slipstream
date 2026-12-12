@@ -6,6 +6,7 @@ import { store } from '../store.js';
 import { api } from '../api.js';
 import { buyVehicle, priceOf } from '../core/economy.js';
 import { VEHICLES, PAINTS, STRIPES, PAINT_BY_ID, VEHICLE_BY_ID } from '../core/vehicles.js';
+import { FINISHES, RIMS, GLOWS, FLAMES, HELMETS, defaultLook, cleanLook, randomLook, ownsPart, unownedParts, buyParts } from '../core/customize.js';
 import { RACE_TRACKS, CUPS, TRACK_DEFS, getTrack } from '../core/tracks.js';
 import { trackMap, ZONE_COLORS } from './trackmap.js';
 import { confetti } from './helpers.js';
@@ -76,49 +77,112 @@ export const screens = {
   // ---------------------------------------------------------------- garage (also first-run setup)
   async screenGarage({ first = false } = {}) {
     const p = store.profile;
-    const sel = { vehicle: p.vehicle, color: p.color, stripe: p.stripe, number: 7 };
-    let name = p.name;
+    const sel = { vehicle: p.vehicle, color: p.color, stripe: p.stripe, look: { ...defaultLook(), ...cleanLook(p.look) } };
+    let name = p.name, tab = 'vehicle';
     this.setBack(first ? null : () => this.screenMenu());
     this.demoOff();
+    const TABS = [['vehicle', 'Vehicle'], ['paint', 'Paint'], ['finish', 'Finish'], ['wheels', 'Wheels'], ['fx', 'Effects'], ['driver', 'Driver']];
     const el = this.show(`<div class="screen garage">
       <div class="side">
-        <div class="top">${first ? '' : back()}<div><h2>${first ? 'Build your ride' : 'Garage'}</h2><div class="dim small">${first ? 'Pick a driver name and a vehicle. You can change these any time.' : 'Choose a vehicle and paint.'}</div></div></div>
-        ${first ? '' : `<div class="chip3 coins" style="align-self:flex-start">${'<svg viewBox="0 0 48 48" width="22"><circle cx="24" cy="24" r="17" fill="#ffc23a" stroke="#b97a00" stroke-width="3"/></svg>'}<b id="coinchip"></b></div>`}<div class="field"><label for="nm">Driver name</label><input class="inp" id="nm" maxlength="14" value="${esc(name)}" spellcheck="false"></div>
-        <div><div class="sect">Vehicle</div><div class="vlist" id="vl"></div></div>
-        <div class="panel pad col" style="gap:10px"><div class="dim small" id="vb"></div><div class="stats" id="st"></div></div>
-        <div><div class="sect">Paint</div><div class="swatches" id="sw"></div></div>
-        <div><div class="sect">Livery</div><div class="opts" id="lv"></div></div>
-        <button class="btn primary wide" id="done">${first ? 'Continue' : 'Save'}</button>
+        <div class="top">${first ? '' : back()}<div><h2>${first ? 'Build your ride' : 'Garage'}</h2><div class="dim small">${first ? 'Pick a name and a vehicle. Everything can be changed later.' : 'Pick a ride, then make it yours.'}</div></div>
+          ${first ? '' : `<div class="chip3 coins" style="margin-left:auto"><svg viewBox="0 0 48 48" width="20"><circle cx="24" cy="24" r="17" fill="#ffc23a" stroke="#b97a00" stroke-width="3"/></svg><b id="coinchip"></b></div>`}</div>
+        <div class="field"><label for="nm">Driver name</label><input class="inp" id="nm" maxlength="14" value="${esc(name)}" spellcheck="false"></div>
+        <div class="gtabs" id="gt">${TABS.map(([id, l]) => `<button data-tab="${id}">${l}</button>`).join('')}</div>
+        <div class="gbody" id="gb"></div>
+        <div class="gbar">
+          <button class="btn sm ghost" id="g-rand" title="Random look">Shuffle</button><button class="btn sm ghost" id="g-reset" title="Reset customization">Reset</button>
+          <button class="btn primary grow" id="done">${first ? 'Continue' : 'Save'}</button>
+        </div>
       </div>
-      <div class="stage"><div class="vname"><h1 id="vn"></h1><div class="dim" id="vt"></div></div></div></div>`);
+      <div class="stage" id="stage"><div class="vname"><h1 id="vn"></h1><div class="dim" id="vt"></div></div>
+        <div class="gview" id="gv"><button data-gv="0.55">Front ¾</button><button data-gv="1.57">Side</button><button data-gv="3.14">Rear</button><button data-gv="auto" class="on">Spin</button></div>
+        <div class="ghint">Drag to rotate</div></div></div>`);
     await this.game.showGarage(sel);
-    const draw = () => {
-      const v = VEHICLE_BY_ID[sel.vehicle];
-      const owned = (id) => (store.profile.owned || ['comet', 'pip']).includes(id) || (priceOf(id) || 0) === 0;
-      $('#vl', el).innerHTML = [...VEHICLES].sort((a, b) => (owned(b.id) - owned(a.id)) || ((a.price || 0) - (b.price || 0))).filter((x) => !first || owned(x.id)).map((x) => `<button class="vbtn ${x.id === sel.vehicle ? 'on' : ''} ${owned(x.id) ? '' : 'locked'}" data-v="${x.id}"><span>${esc(x.name)}<small>${esc(x.cls || x.type)}</small></span>${owned(x.id) ? '' : `<em class="price"><i class="ci">●</i>${(x.price || 600).toLocaleString()}</em>`}</button>`).join('');
-      const ow = owned(sel.vehicle), price = priceOf(sel.vehicle) || 0, can = (store.profile.coins || 0) >= price;
-      const bt = $('#done', el); bt.textContent = ow ? (first ? 'Continue' : 'Save') : `Buy for ${price.toLocaleString()} coins`; bt.disabled = !ow && !can; bt.classList.toggle('buy', !ow);
+    const owned = (id) => (store.profile.owned || ['comet', 'pip']).includes(id) || (priceOf(id) || 0) === 0;
+    const coin = (n) => `<em class="price"><i class="ci">●</i>${n.toLocaleString()}</em>`;
+    const part = (group, list, cur, extra = () => '') => `<div class="pgrid">${list.map((x) => { const ow = ownsPart(store.profile, group, x.id); return `<button class="pcard ${x.id === cur ? 'on' : ''} ${ow ? '' : 'locked'}" data-g="${group}" data-id="${x.id}">${extra(x)}<span>${esc(x.name)}</span>${ow ? '' : coin(x.price)}</button>`; }).join('')}</div>`;
+    const dot = (c) => `<i class="pdot" style="background:${c}"></i>`;
+    const cost = () => {
+      const parts = unownedParts(store.profile, sel.look), v = owned(sel.vehicle) ? 0 : (priceOf(sel.vehicle) || 0);
+      return { parts, v, total: v + parts.reduce((a, x) => a + x.price, 0) };
+    };
+    const body = () => {
+      const v = VEHICLE_BY_ID[sel.vehicle], L = sel.look, pc = PAINT_BY_ID[sel.color] || PAINTS[0];
+      if (tab === 'vehicle') {
+        return `<div class="vlist" id="vl">${[...VEHICLES].sort((a, b) => (owned(b.id) - owned(a.id)) || ((a.price || 0) - (b.price || 0))).filter((x) => !first || owned(x.id)).map((x) => `<button class="vbtn ${x.id === sel.vehicle ? 'on' : ''} ${owned(x.id) ? '' : 'locked'}" data-v="${x.id}"><span>${esc(x.name)}<small>${esc(x.cls || x.type)}</small></span>${owned(x.id) ? '' : coin(x.price || 600)}</button>`).join('')}</div>
+          <div class="panel pad col" style="gap:10px"><div class="dim small">${esc(v.blurb)}</div><div class="stats">${Object.entries(v.stats).map(([k, val]) => `<div class="stat"><span>${k}</span><div class="bar"><i style="width:${val * 100}%"></i></div></div>`).join('')}</div></div>`;
+      }
+      if (tab === 'paint') {
+        return `<div class="sect">Body colour</div><div class="swatches">${PAINTS.map((c) => `<button class="sw ${!L.paint && c.id === sel.color ? 'on' : ''}" data-c="${c.id}" style="background:${c.color}" aria-label="${c.name}" title="${c.name}"></button>`).join('')}
+            <label class="sw custom ${L.paint ? 'on' : ''}" title="Any colour" style="${L.paint ? 'background:' + L.paint : ''}"><input type="color" id="cp" value="${L.paint || pc.color}"><span>${L.paint ? '' : '+'}</span></label></div>
+          <div class="sect">Accent colour <button class="mini" data-acc="auto">Auto</button></div><div class="swatches">${PAINTS.map((c) => `<button class="sw ${L.accent === c.color.toLowerCase() ? 'on' : ''}" data-ac="${c.color}" style="background:${c.color}" aria-label="${c.name}"></button>`).join('')}
+            <label class="sw custom ${L.accent && !PAINTS.some((c) => c.color.toLowerCase() === L.accent) ? 'on' : ''}" style="${L.accent && !PAINTS.some((c) => c.color.toLowerCase() === L.accent) ? 'background:' + L.accent : ''}"><input type="color" id="ca" value="${L.accent || pc.accent}"><span>+</span></label></div>
+          <div class="sect">Livery</div><div class="opts" id="lv">${STRIPES.map((x) => `<button class="opt ${x.id === sel.stripe ? 'on' : ''}" data-s="${x.id}">${x.name}</button>`).join('')}</div>`;
+      }
+      if (tab === 'finish') return `<div class="sect">Paint finish</div>${part('finish', FINISHES, L.finish, (x) => `<i class="fball f-${x.id}" style="--c:${L.paint || pc.color}"></i>`)}`;
+      if (tab === 'wheels') return `<div class="sect">Rim style</div>${part('rims', RIMS, L.rims, (x) => `<i class="pdot rim" style="background:${x.color === 'paint' ? (L.paint || pc.color) : x.color === 'accent' ? (L.accent || pc.accent) : x.color || 'linear-gradient(135deg,#eee,#778)'}"></i>`)}`;
+      if (tab === 'fx') return `<div class="sect">Underglow</div>${part('glow', GLOWS, L.glow, (x) => x.id === 'none' ? '<i class="pdot off"></i>' : x.rainbow ? '<i class="pdot rainbow"></i>' : dot(x.color))}<div class="sect">Boost flames</div>${part('flame', FLAMES, L.flame, (x) => dot(x.outer))}`;
+      return `<div class="sect">Helmet</div>${part('helmet', HELMETS, L.helmet, (x) => dot(x.color || (L.paint || pc.color)))}
+        <div class="sect">Race number</div><div class="numrow"><button class="opt" data-num="-1">−</button><input class="inp" id="rn" type="number" min="1" max="99" value="${L.number}"><button class="opt" data-num="1">+</button></div>`;
+    };
+    const draw = (full = true) => {
+      const v = VEHICLE_BY_ID[sel.vehicle], c = cost(), L = sel.look;
+      if (full) {
+        $$('#gt button', el).forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+        $('#gb', el).innerHTML = body();
+      }
+      const bt = $('#done', el), can = (store.profile.coins || 0) >= c.total;
+      bt.innerHTML = c.total ? `Buy <span class="bp">● ${c.total.toLocaleString()}</span>` : (first ? 'Continue' : 'Save');
+      bt.disabled = c.total > 0 && !can; bt.classList.toggle('buy', c.total > 0);
+      bt.title = c.total && !can ? `You need ${(c.total - store.profile.coins).toLocaleString()} more coins` : '';
       const cc = $('#coinchip', el); if (cc) cc.textContent = (store.profile.coins || 0).toLocaleString();
-      $('#vb', el).textContent = v.blurb;
-      $('#st', el).innerHTML = Object.entries(v.stats).map(([k, val]) => `<div class="stat"><span>${k}</span><div class="bar"><i style="width:${val * 100}%"></i></div></div>`).join('');
-      $('#sw', el).innerHTML = PAINTS.map((c) => `<button class="sw ${c.id === sel.color ? 'on' : ''}" data-c="${c.id}" style="background:${c.color}" aria-label="${c.name}" title="${c.name}"></button>`).join('');
-      $('#lv', el).innerHTML = STRIPES.map((s) => `<button class="opt ${s.id === sel.stripe ? 'on' : ''}" data-s="${s.id}">${s.name}</button>`).join('');
-      $('#vn', el).textContent = v.name; $('#vt', el).textContent = (v.cls || (v.type === 'car' ? 'Car' : 'Kart')) + ' · ' + PAINT_BY_ID[sel.color].name + (ow ? '' : ' · LOCKED');
+      $('#vn', el).textContent = v.name;
+      $('#vt', el).textContent = (v.cls || (v.type === 'car' ? 'Car' : 'Kart')) + ' · ' + (L.paint ? 'Custom' : (PAINT_BY_ID[sel.color] || {}).name) + ' · ' + (FINISHES.find((f) => f.id === L.finish) || {}).name + (c.v ? ' · LOCKED' : '');
       this.game.garageSet(sel);
     };
+    const upd = (patch) => { sel.look = { ...sel.look, ...patch }; };
     el.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.v) sel.vehicle = b.dataset.v; else if (b.dataset.c) sel.color = b.dataset.c; else if (b.dataset.s) sel.stripe = b.dataset.s; else return;
-      this.audio.sfx('ui'); draw();
+      const d = b.dataset; let full = true;
+      if (d.tab) tab = d.tab;
+      else if (d.v) sel.vehicle = d.v;
+      else if (d.c) { sel.color = d.c; upd({ paint: null }); }
+      else if (d.ac) upd({ accent: d.ac.toLowerCase() });
+      else if (d.acc === 'auto') upd({ accent: null });
+      else if (d.s) sel.stripe = d.s;
+      else if (d.g) upd({ [d.g]: d.id });
+      else if (d.num) { upd({ number: Math.max(1, Math.min(99, (sel.look.number | 0) + +d.num)) }); }
+      else if (d.gv) { $$('#gv button', el).forEach((x) => x.classList.toggle('on', x === b)); this.game.garageView(d.gv === 'auto' ? null : +d.gv); this.audio.sfx('ui'); return; }
+      else if (b.id === 'g-rand') {
+        const r = randomLook(), pk = PAINTS[Math.floor(Math.random() * PAINTS.length)];
+        sel.color = pk.id; sel.stripe = STRIPES[Math.floor(Math.random() * STRIPES.length)].id;
+        sel.look = { ...defaultLook(), finish: r.finish, rims: r.rims, number: r.number, paint: Math.random() < 0.4 ? r._hex : null };
+      } else if (b.id === 'g-reset') { sel.look = defaultLook(); sel.color = 'crimson'; sel.stripe = 'dual'; }
+      else return;
+      this.audio.sfx('ui'); draw(full);
     });
+    el.addEventListener('input', (e) => {
+      if (e.target.id === 'cp') { upd({ paint: e.target.value.toLowerCase() }); draw(false); }
+      else if (e.target.id === 'ca') { upd({ accent: e.target.value.toLowerCase() }); draw(false); }
+      else if (e.target.id === 'rn') { const n = Math.max(1, Math.min(99, parseInt(e.target.value, 10) || 1)); upd({ number: n }); draw(false); }
+    });
+    el.addEventListener('change', (e) => { if (e.target.id === 'cp' || e.target.id === 'ca') draw(true); });
+    // drag to rotate the vehicle
+    { const st = $('#stage', el); let dragging = false, lx = 0;
+      st.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; dragging = true; lx = e.clientX; try { st.setPointerCapture(e.pointerId); } catch {} this.game.garageDrag(0, true); $$('#gv button', el).forEach((x) => x.classList.remove('on')); });
+      st.addEventListener('pointermove', (e) => { if (!dragging) return; this.game.garageDrag((e.clientX - lx) * 0.012); lx = e.clientX; });
+      const end = () => { dragging = false; }; st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end); }
     $('#done', el).onclick = () => {
       name = $('#nm', el).value.trim().slice(0, 14) || 'Driver';
-      if (!(store.profile.owned || []).includes(sel.vehicle) && (priceOf(sel.vehicle) || 0) > 0) {
-        const r = buyVehicle(store.profile, sel.vehicle); if (!r.ok) return this.coach.toast(r.error || 'Not enough coins', 1500);
-        store.update(r.patch); this.audio.sfx('pickup'); confetti(); this.coach.toast(`Purchased ${VEHICLE_BY_ID[sel.vehicle].name}!`, 1800); draw(); return;
+      const c = cost();
+      if (c.total > 0) {
+        if (store.profile.coins < c.total) return this.coach.toast('Not enough coins', 1500);
+        if (c.v) { const r = buyVehicle(store.profile, sel.vehicle); if (!r.ok) return this.coach.toast(r.error || 'Not enough coins', 1500); store.update(r.patch); }
+        if (c.parts.length) { const r = buyParts(store.profile, c.parts); if (!r.ok) return this.coach.toast(r.error, 1500); store.update(r.patch); }
+        this.audio.sfx('pickup'); confetti(); this.coach.toast('Purchased!', 1600);
       }
       this.audio.sfx('ui-ok');
-      store.update({ name, vehicle: sel.vehicle, color: sel.color, stripe: sel.stripe });
+      store.update({ name, vehicle: sel.vehicle, color: sel.color, stripe: sel.stripe, look: cleanLook(sel.look) });
       first ? this.screenIntro('tutorial') : this.screenMenu();
     };
     draw();
@@ -341,7 +405,8 @@ export const screens = {
         <div class="srow"><div><b>Steering style</b><div class="tiny dim">Buttons = arrow pads. Wheel = drag a steering wheel (touch or mouse). Both come with gas and brake pedals.</div></div><div class="opts" id="cs">${[['buttons', 'Buttons'], ['wheel', 'Wheel']].map(([v, l]) => `<button class="opt ${s.controls === v ? 'on' : ''}" data-cs="${v}">${l}</button>`).join('')}</div></div>
         <div class="srow"><div><b>On-screen controls</b><div class="tiny dim">Wheel, pedals and buttons on the screen. Auto shows them on touch devices only.</div></div><div class="opts" id="os">${[['auto', 'Auto'], ['on', 'Always'], ['off', 'Off']].map(([v, l]) => `<button class="opt ${s.onscreen === v ? 'on' : ''}" data-os="${v}">${l}</button>`).join('')}</div></div>
         <div class="srow"><div><b>Auto-accelerate (touch)</b><div class="tiny dim">Keep your foot down automatically; use the brake pedal to slow.</div></div><div class="opts" id="ag">${[[true, 'On'], [false, 'Off']].map(([v, l]) => `<button class="opt ${!!s.autoGas === v ? 'on' : ''}" data-ag="${v}">${l}</button>`).join('')}</div></div>
-        <div class="srow"><div><b>Camera</b><div class="tiny dim">Press V in a race (or the camera button) to switch any time. Hold right mouse button to look around.</div></div><div class="opts" id="cm">${['Chase', 'Far', 'Hood', 'Bumper', 'Top'].map((l, i) => `<button class="opt ${(s.camera | 0) === i ? 'on' : ''}" data-cm="${i}">${l}</button>`).join('')}</div></div>
+        <div class="srow"><div><b>Transmission</b><div class="tiny dim">Manual: shift with <kbd>X</kbd> up / <kbd>Z</kbd> down (D-pad up/down, or the ▲▼ buttons). Shift near redline for a perfect-shift boost; hit the limiter and you lose power.</div></div><div class="opts" id="mt">${[[false, 'Auto'], [true, 'Manual']].map(([v, l]) => `<button class="opt ${!!s.manual === v ? 'on' : ''}" data-mt="${v}">${l}</button>`).join('')}</div></div>
+        <div class="srow"><div><b>Camera</b><div class="tiny dim">Press V in a race (or the camera button) to switch any time. Hold right mouse button to look around.</div></div><div class="opts" id="cm">${['Chase', 'Far', 'Hood', 'Bumper', 'Top', 'Cockpit'].map((l, i) => `<button class="opt ${(s.camera | 0) === i ? 'on' : ''}" data-cm="${i}">${l}</button>`).join('')}</div></div>
         <div class="srow"><div><b>Default rival difficulty</b></div><div class="opts" id="df">${DIFFICULTIES.map((d) => `<button class="opt ${store.profile.difficulty === d.id ? 'on' : ''}" data-d="${d.id}">${d.name}</button>`).join('')}</div></div>
         <div class="srow"><div><b>Skill check</b><div class="tiny dim">Retake the calibration races to reset your rating (${classFor(store.profile.rating).name}).</div></div><button class="btn sm" data-act="retake">Retake</button></div>
         <div class="srow"><div><b>Test drive</b><div class="tiny dim">Replay the tutorial.</div></div><button class="btn sm" data-act="tut">Replay</button></div>
@@ -350,7 +415,7 @@ export const screens = {
     el.addEventListener('click', (e) => {
       const q = e.target.closest('[data-q]'); if (q) { store.updateSettings({ quality: q.dataset.q }); this.game.applyQuality(); $$('#q .opt', el).forEach((b) => b.classList.toggle('on', b === q)); this.audio.sfx('ui'); }
       const sel = (att, key, conv) => { const b = e.target.closest('[' + att + ']'); if (!b) return false; const v = b.getAttribute(att); store.updateSettings({ [key]: conv(v) }); $$('[' + att + ']', el).forEach((x) => x.classList.toggle('on', x === b)); this.audio.sfx('ui'); return true; };
-      if (sel('data-cs', 'controls', (v) => v) || sel('data-os', 'onscreen', (v) => v) || sel('data-ag', 'autoGas', (v) => v === 'true') || sel('data-cm', 'camera', (v) => +v)) return;
+      if (sel('data-cs', 'controls', (v) => v) || sel('data-os', 'onscreen', (v) => v) || sel('data-ag', 'autoGas', (v) => v === 'true') || sel('data-mt', 'manual', (v) => { this.applyControls(); return v === 'true'; }) || sel('data-cm', 'camera', (v) => +v)) return;
       const d = e.target.closest('[data-d]'); if (d) { store.update({ difficulty: d.dataset.d }); if (this.opts) this.opts.difficulty = d.dataset.d; $$('#df .opt', el).forEach((b) => b.classList.toggle('on', b === d)); this.audio.sfx('ui'); }
     });
     el.addEventListener('input', (e) => {
@@ -368,7 +433,7 @@ export const screens = {
     const itemDesc = { turbo: 'Instant speed boost.', triple: 'Three boosts — use them one at a time.', oil: 'Drop a slick behind you; rivals who hit it spin out.', mine: 'Leave a mine on the road.', seeker: 'Homing pod that chases the kart ahead.', shield: 'Absorbs one hit.' };
     const el = this.show(`<div class="screen shade-full"><div class="top">${back()}<h2>How to play</h2></div>
       <div class="help-grid">
-        <div class="panel"><h3>Controls</h3><div class="small col" style="gap:6px"><div>Accelerate <kbd>${kb.accel}</kbd></div><div>Steer <kbd>${kb.steer}</kbd></div><div>Brake / reverse <kbd>${kb.brake}</kbd></div><div>Drift <kbd>${kb.drift}</kbd></div><div>Use item <kbd>${kb.item}</kbd></div><div>Respawn <kbd>R</kbd> · Look back <kbd>C</kbd> · Pause <kbd>Esc</kbd></div><div class="dim tiny" style="margin-top:6px">Gamepad: ${pad.steer} · ${pad.accel} gas · ${pad.brake} brake · ${pad.drift} drift · ${pad.item} item. Touch / mouse: on-screen steering wheel or arrow pads, plus gas and brake pedals (Settings → Steering style).</div></div></div>
+        <div class="panel"><h3>Controls</h3><div class="small col" style="gap:6px"><div>Accelerate <kbd>${kb.accel}</kbd></div><div>Steer <kbd>${kb.steer}</kbd></div><div>Brake / reverse <kbd>${kb.brake}</kbd></div><div>Drift <kbd>${kb.drift}</kbd></div><div>Use item <kbd>${kb.item}</kbd></div><div>Jump <kbd>${kb.jump}</kbd> (2 s cooldown) · hold Drift in the air + steer / <kbd>W</kbd><kbd>S</kbd> to flip, land clean for a boost</div><div>Manual gears <kbd>${kb.shiftUp}</kbd> up · <kbd>${kb.shiftDn}</kbd> down (Settings → Transmission)</div><div>Respawn <kbd>R</kbd> · Look back <kbd>C</kbd> · Pause <kbd>Esc</kbd></div><div class="dim tiny" style="margin-top:6px">Gamepad: ${pad.steer} · ${pad.accel} gas · ${pad.brake} brake · ${pad.drift} drift · ${pad.item} item. Touch / mouse: on-screen steering wheel or arrow pads, plus gas and brake pedals (Settings → Steering style).</div></div></div>
         <div class="panel"><h3>Drifting</h3><div class="small">Tap drift while turning to hop into a slide. Hold it and the meter charges through <b style="color:#7dd3ff">blue</b>, <b style="color:#ffb02e">orange</b> and <b style="color:#d27dff">purple</b>. Release to fire a turbo boost — the longer the slide, the bigger the boost.</div></div>
         <div class="panel"><h3>Rocket start</h3><div class="small">Hold accelerate as the last light goes out for a free burst off the line — but go too early and you’ll stall.</div></div>
         <div class="panel"><h3>Surfaces</h3><div class="small">Stay on the tarmac: grass and sand slow you down. <b style="color:#9fe8ff">Ice</b> removes grip, <b style="color:#8ab4ff">wet</b> patches loosen it, and kerbs are safe to clip. Boost pads give a free burst.</div></div>
