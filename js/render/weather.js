@@ -283,7 +283,7 @@ export class Weather {
   _applyRoad(w) {
     const r = this.road;
     if (r) {
-      r.m.roughness = lerp(r.rough, Math.min(r.rough, 0.2), w * 0.9);
+      r.m.roughness = lerp(r.rough, Math.min(r.rough, 0.36), w * 0.7);
       r.m.metalness = lerp(r.metal, Math.max(r.metal, 0.12), w);
       r.m.envMapIntensity = lerp(r.env, Math.max(r.env, 1.0) * 1.7, w);
       const d = 1 - 0.42 * w; r.m.color.setRGB(r.color.r * d, r.color.g * d, r.color.b * d);

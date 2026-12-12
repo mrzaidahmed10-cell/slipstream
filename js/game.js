@@ -570,13 +570,13 @@ export class Game {
 
     // ---- chase cameras
     let targetYaw = kh;
-    if (k.speed > 6) { const vh = Math.atan2(k.vx, k.vz); targetYaw = kh + wrapPi(vh - kh) * (k.driftState === 2 ? 0.55 : 0.32); }
-    if (k.driftState === 2) targetYaw -= k.driftDir * 0.12;
+    if (k.speed > 6) { const vh = Math.atan2(k.vx, k.vz); targetYaw = kh + wrapPi(vh - kh) * (k.driftState === 2 ? 0.4 : 0.15); }
+    if (k.driftState === 2) targetYaw -= k.driftDir * 0.05;
     const ease = speedRatio * speedRatio * (3 - 2 * Math.min(1, speedRatio));
     let dist = M.dist + ease * 1.5 + c.kick * 1.1 - (c.accel < -8 ? 0.5 : 0), height = M.height - ease * 0.55 + (c.accel < -8 ? 0.15 : 0), lookAhead = M.look;
     let fov = M.fov + ease * 13 + c.kick * 8 + (k.driftState === 2 ? 2 : 0);
     if (!c.init) { c.yaw = kh; c.pos.set(kp.x - fwdX * dist, height, kp.z - fwdZ * dist); c.fov = fov; c.init = true; c.roll = 0; }
-    c.yaw += wrapPi(targetYaw - c.yaw) * damp(look ? 14 : 4.6, D);
+    c.yaw += wrapPi(targetYaw - c.yaw) * damp(look ? 14 : 9, D);
     let yawView = c.yaw + this.orbit.yaw, extra = 0;
     if (this.mode === 'race' && race.state === 'countdown') {
       const u = clamp(-race.time / COUNTDOWN, 0, 1), e = smoothstep(0, 1, u);
@@ -587,7 +587,7 @@ export class Game {
     const d = look ? 6.5 : dist;
     const tx = kp.x - Math.sin(yawView + extra) * d, tz = kp.z - Math.cos(yawView + extra) * d;
     const ty = height + kp.y * 0.5 + this.orbit.pitch * 9 + (M.name === 'Overhead' ? 0 : 0);
-    const rate = c.skip ? 99 : 11;
+    const rate = c.skip ? 99 : 16;
     c.pos.x += (tx - c.pos.x) * damp(rate, D); c.pos.z += (tz - c.pos.z) * damp(rate, D); c.pos.y += (ty - c.pos.y) * damp(6, D);
     // never let the lag arm get closer than 70% of the target distance (stops the car swallowing the camera)
     { const dx = c.pos.x - kp.x, dz = c.pos.z - kp.z, hd = Math.hypot(dx, dz), mn = d * 0.7; if (hd < mn && hd > 1e-3) { c.pos.x = kp.x + dx / hd * mn; c.pos.z = kp.z + dz / hd * mn; } }
@@ -597,10 +597,10 @@ export class Game {
     const sh = c.shake * (0.35 + (boosting ? 0.1 : 0)) * (this.settings.shake ?? 1) + rough * (this.settings.shake ?? 1);
     cam.position.set(c.pos.x + (Math.random() - 0.5) * sh, c.pos.y + (Math.random() - 0.5) * sh * 0.6, c.pos.z + (Math.random() - 0.5) * sh);
     cam.position.y = Math.max(cam.position.y, 1.2);
-    const lx = kp.x + Math.sin(yawView) * (look ? -lookAhead : lookAhead), lz = kp.z + Math.cos(yawView) * (look ? -lookAhead : lookAhead);
+    const la = lookAhead * 0.3, lx = kp.x + Math.sin(yawView) * (look ? -la : la), lz = kp.z + Math.cos(yawView) * (look ? -la : la);
     c.look.set(lx, M.lookY + kp.y * 0.5 - c.accel * 0.006, lz);
     cam.up.set(0, 1, 0); cam.lookAt(c.look);
-    c.roll = lerp(c.roll ?? 0, -c.lat * 0.045 * (this.settings.shake ?? 1), damp(5, D));
+    c.roll = lerp(c.roll ?? 0, -c.lat * 0.02 * (this.settings.shake ?? 1), damp(5, D));
     cam.rotateZ(c.roll);
     this.applyFov(c.fov, 0.3);
   }

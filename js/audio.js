@@ -68,8 +68,8 @@ export const ENGINES = {
   v8f: { n: 8, st: 4, off: even(8, [0, .004, -.004, .004]), amp: [1, .96, 1, .96, 1, .96, 1, .96], idle: 900, red: 8600, w: .75, res: [[160, 4, 6], [380, 5, 5], [900, 6, 6], [2100, 6, 4]], comb: [1.9, .35], br: 1.5, intake: .24, rough: .3, pops: .7, turbo: .2, gain: 1 },
   i4: { n: 4, st: 4, off: even(4, [0, .006, -.005, .004]), amp: [1, .95, .97, .93], idle: 950, red: 7800, w: .8, res: [[220, 4, 6], [540, 5, 5], [1100, 5, 4], [2300, 5, 3]], comb: [1.6, .3], br: 1.3, intake: .3, rough: .45, pops: .35, turbo: .5, gain: .95 },
   i4t: { n: 4, st: 4, off: even(4, [0, .006, -.005, .004]), amp: [1, .95, .97, .93], idle: 1000, red: 7600, w: .7, res: [[200, 4, 6], [500, 5, 5], [1250, 6, 5], [2600, 5, 3]], comb: [1.9, .35], br: 1.35, intake: .34, rough: .4, pops: .8, turbo: 1, gain: 1 },
-  kart: { n: 1, st: 2, off: [0], amp: [1], idle: 1800, red: 9200, w: .8, res: [[300, 5, 4], [700, 6, 5], [1300, 5, 4], [2400, 4, 2]], comb: [1.4, .4], br: 1.25, intake: .12, rough: .35, pops: 0, turbo: 0, gain: .9 },
-  kartlo: { n: 1, st: 2, off: [0], amp: [1], idle: 1500, red: 8200, w: .85, res: [[240, 5, 5], [560, 6, 5], [1100, 5, 4], [2000, 4, 2]], comb: [1.8, .4], br: 1.15, intake: .14, rough: .4, pops: 0, turbo: 0, gain: 1 },
+  kart: { n: 4, st: 4, off: even(4, [0, .003, -.003, .002]), amp: [1, .97, .98, .96], idle: 850, red: 6400, w: .9, res: [[160, 4, 6], [380, 5, 5], [900, 5, 3], [1800, 4, 1]], comb: [2.2, .3], br: .8, intake: .1, rough: .12, pops: 0, turbo: 0, gain: .8 },
+  kartlo: { n: 6, st: 4, off: even(6, [0, .003, -.003]), amp: [1, .97, 1, .96, .98, .95], idle: 750, red: 5600, w: .95, res: [[120, 4, 7], [300, 5, 5], [700, 5, 3], [1400, 4, 1]], comb: [2.8, .3], br: .7, intake: .1, rough: .1, pops: 0, turbo: 0, gain: .85 },
   ev: { ev: true, idle: 900, red: 9500, rough: 0, pops: 0, turbo: 0, gain: .8 },
 };
 const VEHICLES = { comet: 'kart', bruiser: 'kartlo', whisper: 'ev', pip: 'i4', fennec: 'i4', dart: 'i4t', roadster: 'v6', kestrel: 'v6', mesa: 'v8', marauder: 'v8', brawler: 'v8', zephyr: 'ev', vortex: 'v8f' };
@@ -91,7 +91,7 @@ export function renderEngine(sr, sp, frac, load, seed = 1) {
     return { data: norm(y, .2, 1.3), rpm: f * 12 };
   }
   const per = sp.st === 2 ? 60 : 120, K = Math.max(2, Math.round(0.3 * R / per)), N = Math.round(K * per / R * sr), R2 = K * per * sr / N;
-  const rnd = mulberry(seed), x = new Float64Array(N), cyc = N / K, rough = sp.rough * (1.2 - frac);
+  const rnd = mulberry(seed), x = new Float64Array(N), cyc = N / K, rough = sp.rough * (1.2 - frac) * 0.35;
   for (let k = 0; k < K; k++) for (let j = 0; j < sp.n; j++) {
     const ph = (k + sp.off[j]) * cyc + (rnd() - .5) * rough * .06 * cyc / sp.n;
     let a = sp.amp[j] * (1 + (rnd() - .5) * rough * .6) * (.3 + .7 * load); if (rnd() < .04 * rough) a *= .4;     // uneven combustion
@@ -280,7 +280,7 @@ export class Audio {
     if (!this.ensure() || this.engine) return;
     const c = this.ctx, t = c.currentTime;
     const e = { out: this._g(0), lim: this._g(1), rpm: 0.18, load: 0, boost: 0, spool: 0, gear: 1, lastT: t, shiftT: 0, popCd: 0, prevLoad: 0, skid: 0, others: [], built: false, dead: false, burst: 0 };
-    e.out.connect(this.engBus); e.out.gain.setTargetAtTime(1, t, 0.25); e.lim.connect(e.out);
+    e.out.connect(this.engBus); e.out.gain.setTargetAtTime(0.5, t, 0.25); e.lim.connect(e.out);
     this.engine = e;
     this._whenReady(() => { if (!e.dead && this.engine === e) this._buildEngine(e); });
   }
