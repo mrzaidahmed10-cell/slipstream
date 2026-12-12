@@ -15,12 +15,12 @@ import { clamp, damp, lerp, wrapPi, smoothstep } from './core/util.js';
 const DT = 1 / 60;
 const PI = Math.PI;
 const POST_LOOK = {
-  stadium: { bloom: 0.42, threshold: 1.0, vig: 0.3, sat: 1.1, con: 1.07, tint: [1.02, 1, 0.98] },
-  desert: { bloom: 0.5, threshold: 1.15, vig: 0.3, sat: 1.12, con: 1.06, tint: [1.04, 1, 0.94] },
+  stadium: { bloom: 0.3, threshold: 1.1, vig: 0.3, sat: 1.1, con: 1.07, tint: [1.02, 1, 0.98] },
+  desert: { bloom: 0.34, threshold: 1.25, vig: 0.3, sat: 1.12, con: 1.06, tint: [1.04, 1, 0.94] },
   winter: { bloom: 0.28, threshold: 1.55, vig: 0.26, sat: 1.05, con: 1.05, tint: [0.98, 1, 1.04] },
-  beach: { bloom: 0.46, threshold: 1.15, vig: 0.28, sat: 1.14, con: 1.06, tint: [1.02, 1.01, 0.98] },
-  forest: { bloom: 0.45, threshold: 1.0, vig: 0.34, sat: 1.12, con: 1.08, tint: [1, 1.02, 0.96] },
-  city: { bloom: 0.85, threshold: 0.8, vig: 0.36, sat: 1.15, con: 1.1, tint: [0.98, 0.98, 1.05] },
+  beach: { bloom: 0.32, threshold: 1.25, vig: 0.28, sat: 1.14, con: 1.06, tint: [1.02, 1.01, 0.98] },
+  forest: { bloom: 0.3, threshold: 1.1, vig: 0.34, sat: 1.12, con: 1.08, tint: [1, 1.02, 0.96] },
+  city: { bloom: 0.55, threshold: 0.9, vig: 0.36, sat: 1.15, con: 1.1, tint: [0.98, 0.98, 1.05] },
 };
 export const WEATHER_GRIP = { clear: 1, rain: 0.8, storm: 0.68, snow: 0.74, fog: 0.96 };
 export function pickWeather(want, theme, seed = 1) {

@@ -68,8 +68,8 @@ export const ENGINES = {
   v8f: { n: 8, st: 4, off: even(8, [0, .004, -.004, .004]), amp: [1, .96, 1, .96, 1, .96, 1, .96], idle: 900, red: 8600, w: .75, res: [[160, 4, 6], [380, 5, 5], [900, 6, 6], [2100, 6, 4]], comb: [1.9, .35], br: 1.5, intake: .24, rough: .3, pops: .7, turbo: .2, gain: 1 },
   i4: { n: 4, st: 4, off: even(4, [0, .006, -.005, .004]), amp: [1, .95, .97, .93], idle: 950, red: 7800, w: .8, res: [[220, 4, 6], [540, 5, 5], [1100, 5, 4], [2300, 5, 3]], comb: [1.6, .3], br: 1.3, intake: .3, rough: .45, pops: .35, turbo: .5, gain: .95 },
   i4t: { n: 4, st: 4, off: even(4, [0, .006, -.005, .004]), amp: [1, .95, .97, .93], idle: 1000, red: 7600, w: .7, res: [[200, 4, 6], [500, 5, 5], [1250, 6, 5], [2600, 5, 3]], comb: [1.9, .35], br: 1.35, intake: .34, rough: .4, pops: .8, turbo: 1, gain: 1 },
-  kart: { n: 1, st: 2, off: [0], amp: [1], idle: 2000, red: 11500, w: .5, res: [[420, 6, 5], [900, 7, 7], [1700, 6, 6], [3200, 5, 4]], comb: [1.2, .5], br: 1.7, intake: .12, rough: .35, pops: 0, turbo: 0, gain: .9 },
-  kartlo: { n: 1, st: 2, off: [0], amp: [1], idle: 1700, red: 9800, w: .6, res: [[300, 6, 6], [700, 7, 7], [1400, 6, 5], [2600, 5, 3]], comb: [1.7, .5], br: 1.35, intake: .14, rough: .4, pops: 0, turbo: 0, gain: 1 },
+  kart: { n: 1, st: 2, off: [0], amp: [1], idle: 1800, red: 9200, w: .8, res: [[300, 5, 4], [700, 6, 5], [1300, 5, 4], [2400, 4, 2]], comb: [1.4, .4], br: 1.25, intake: .12, rough: .35, pops: 0, turbo: 0, gain: .9 },
+  kartlo: { n: 1, st: 2, off: [0], amp: [1], idle: 1500, red: 8200, w: .85, res: [[240, 5, 5], [560, 6, 5], [1100, 5, 4], [2000, 4, 2]], comb: [1.8, .4], br: 1.15, intake: .14, rough: .4, pops: 0, turbo: 0, gain: 1 },
   ev: { ev: true, idle: 900, red: 9500, rough: 0, pops: 0, turbo: 0, gain: .8 },
 };
 const VEHICLES = { comet: 'kart', bruiser: 'kartlo', whisper: 'ev', pip: 'i4', fennec: 'i4', dart: 'i4t', roadster: 'v6', kestrel: 'v6', mesa: 'v8', marauder: 'v8', brawler: 'v8', zephyr: 'ev', vortex: 'v8f' };
@@ -99,7 +99,7 @@ export function renderEngine(sr, sp, frac, load, seed = 1) {
     for (let i = 0; i < len; i++) { const u = (i - fr) / tp; if (u > 0) x[(((i0 + i) % N) + N) % N] += a * u * Math.exp(1 - u); }
   }
   let mean = 0; for (let i = 0; i < N; i++) mean += x[i]; mean /= N; for (let i = 0; i < N; i++) x[i] -= mean;
-  const chain = [coef('hp', 30, .7, sr)]; for (const [f, q, g] of sp.res) chain.push(coef('pk', f, q, sr, g * (.6 + .4 * load)));
+  const chain = [coef('hp', 55, .7, sr), coef('pk', 1000, .8, sr, 4 * (.5 + .5 * load)), coef('pk', 2100, 1, sr, 2.5 * (.4 + .6 * load))]; for (const [f, q, g] of sp.res) chain.push(coef('pk', f, q, sr, g * (.6 + .4 * load)));
   const fc = sp.br * (900 + R * .45) * (.5 + .5 * load); chain.push(coef('lp', fc, .8, sr), coef('lp', fc * 1.9, .7, sr));
   const m = circ(x, chain), y = new Float64Array(N), d = Math.max(1, Math.round(sp.comb[0] * sr / 1000));
   for (let i = 0; i < N; i++) y[i] = m[i] + sp.comb[1] * m[(i - d + N) % N];
@@ -194,7 +194,7 @@ export function renderIR(sr, secs = 1.3) {
 export class Audio {
   constructor() {
     this.ctx = null; this.master = null; this.sfxBus = null; this.musicBus = null; this.engBus = null; this.engine = null;
-    this.vol = { master: 0.8, sfx: 0.9, music: 0.45 };
+    this.vol = { master: 0.8, sfx: 0.9, music: 0.3 };
     this.muted = false; this.music = null; this.noiseBuf = null; this.brownBuf = null;
     this.A = { eng: {}, bufs: {}, imp: {} }; this.autoTick = true; this.intensity = 0.55; this.tempoMul = 1;
     this.vehType = 'v6'; this.cabin = 'chase'; this.wx = { kind: 'clear', amt: 0 }; this.wxNodes = null;
@@ -341,13 +341,13 @@ export class Audio {
     e.boost += ((boosting ? 1 : 0) - e.boost) * k(boosting ? 0.06 : 0.25);
     const load = e.load, boost = e.boost, v = e.v, sp = v ? v.sp : ENGINES[this.vehType];
     // rev limiter: fuel-cut bounce at the redline
-    const atLim = e.rpm > 0.985 && thr > 0.55, cut = atLim && (Math.floor(t * 14) & 1) === 1;
+    const atLim = e.rpm > 0.985 && thr > 0.55, cut = atLim && (Math.floor(t * 9) & 1) === 1;
     const rpm = clamp(e.rpm - (cut ? 0.04 : 0), 0.1, 1.1), rn = clamp((rpm - 0.18) / 0.82, 0, 1.08);
     // turbo spool model + blow-off on lift
     const tgt = load * clamp(rn * 1.3, 0, 1) + 0.4 * boost; e.spool += (tgt - e.spool) * k(tgt > e.spool ? 0.28 : 0.12);
     e.popCd = Math.max(0, e.popCd - dt);
-    if (e.prevLoad > 0.6 && load < 0.35 && e.spool > 0.4 && sp.turbo > 0 && t > (e.boCd || 0)) { e.boCd = t + 0.7; this._blowoff(e.spool * sp.turbo); }
-    if (e.prevLoad > 0.7 && load < 0.35 && rpm > 0.55 && e.popCd <= 0 && sp.pops > 0 && Math.random() < sp.pops) this._burble(rpm, sp.pops);   // decel crackle
+    if (e.prevLoad > 0.6 && load < 0.35 && e.spool > 0.4 && sp.turbo > 0 && t > (e.boCd || 0)) { e.boCd = t + 0.7; this._blowoff(e.spool * sp.turbo * 0.4); }
+    if (e.prevLoad > 0.7 && load < 0.35 && rpm > 0.55 && e.popCd <= 0 && sp.pops > 0 && Math.random() < sp.pops * 0.3) this._burble(rpm, sp.pops * 0.5);   // decel crackle
     e.prevLoad = load;
     if (!e.built) return;
     const T = (p, val, tau = 0.04) => { try { p.setTargetAtTime(fin(val), t, tau); } catch (_) {} };
@@ -359,17 +359,17 @@ export class Audio {
         const L = v.L[li][ld], wt = w[li] * (ld ? wOn : wOff) * vol;
         T(L.g.gain, wt, 0.035); if (wt > 0.002) T(L.s.playbackRate, rpmAct / L.rpm * pm, 0.025);
       }
-      T(v.tone.frequency, 2600 + 9000 * load + 4500 * rn, 0.05);
+      T(v.tone.frequency, 2200 + 4200 * load + 2600 * rn, 0.06);
     }
-    T(e.lim.gain, cut ? 0.28 : 1, 0.01);
+    T(e.lim.gain, cut ? 0.72 : 1, 0.02);
     // turbo whistle
     const tf = (1500 + e.spool * 4800) * (0.8 + 0.3 * rn);
-    T(e.t1.frequency, tf, 0.05); T(e.t2.frequency, tf * 1.5, 0.05);
-    T(e.tg.gain, (0.0035 + 0.02 * e.spool * e.spool) * sp.turbo * (e.shiftT > 0 ? 0.3 : 1), 0.06);
-    T(e.tn.fl.frequency, tf * 1.2, 0.05); T(e.tn.gn.gain, 0.012 * e.spool * sp.turbo, 0.06);
+    T(e.t1.frequency, Math.min(tf, 3200), 0.05); T(e.t2.frequency, Math.min(tf, 3200) * 1.5, 0.05);
+    T(e.tg.gain, (0.0008 + 0.0045 * e.spool * e.spool) * sp.turbo * (e.shiftT > 0 ? 0.3 : 1), 0.08);
+    T(e.tn.fl.frequency, tf * 1.2, 0.05); T(e.tn.gn.gain, 0.003 * e.spool * sp.turbo, 0.06);
     // wind: rises with speed, a bit less in hood view
     const hood = this.cabin === 'hood' ? 0.6 : 1;
-    T(e.wd.fl.frequency, 380 + sr * 1900, 0.08); T(e.wd.gn.gain, (0.004 + 0.2 * Math.pow(sr, 2.1) + 0.05 * boost) * hood, 0.08);
+    T(e.wd.fl.frequency, 380 + sr * 1900, 0.08); T(e.wd.gn.gain, (0.004 + 0.09 * Math.pow(sr, 2.1) + 0.03 * boost) * hood, 0.08);
     // ---- tyres / surfaces
     const surf = x.surface || (offroad ? 'off' : 'road'), zone = x.zone || null, slipMs = Math.abs(fin(x.slip, 0));
     let skid = clamp((slipMs - 1.8) / 7, 0, 1); if (drifting) skid = Math.max(skid, 0.5 + 0.2 * clamp(slipMs / 6, 0, 1)); if (x.brake > 0.85 && sr > 0.4) skid = Math.max(skid, 0.25 * x.brake);
@@ -377,27 +377,27 @@ export class Audio {
     e.skid += (skid - e.skid) * k(skid > e.skid ? 0.05 : 0.12); const sk = e.skid;
     const onRoad = surf !== 'off' && zone !== 'sand', squeal = onRoad ? sk * (zone === 'ice' ? 0.4 : zone === 'wet' ? 0.65 : 1) : 0;
     const prate = (zone === 'ice' ? 1.38 : zone === 'wet' ? 0.86 : 1) * (0.8 + sk * 0.35 + sr * 0.2);
-    T(e.sq.s.playbackRate, prate, 0.05); T(e.sq.fl.frequency, 1000 * prate, 0.05); T(e.sq.gn.gain, squeal * 0.34, 0.04);
-    T(e.sqN.fl.frequency, 1500 + sk * 1500, 0.06); T(e.sqN.gn.gain, squeal * 0.1, 0.04);
+    T(e.sq.s.playbackRate, prate, 0.05); T(e.sq.fl.frequency, 1000 * prate, 0.05); T(e.sq.gn.gain, squeal * 0.15, 0.05);
+    T(e.sqN.fl.frequency, 1500 + sk * 1500, 0.06); T(e.sqN.gn.gain, squeal * 0.06, 0.05);
     const loose = (surf === 'off' || zone === 'sand') ? clamp(0.25 + sr * 0.9, 0, 1) : sk * 0.12, sand = zone === 'sand';
-    T(e.gv.s.playbackRate, 0.7 + sr * 0.7, 0.08); T(e.gv.fl.frequency, sand ? 900 : 1500 + sr * 1200, 0.08); T(e.gv.gn.gain, loose * (surf === 'off' ? 0.5 : 0.35) * (sand ? 0.7 : 1) * clamp(sr / 0.1, 0, 1), 0.05);
-    T(e.ws.gn.gain, (zone === 'wet' ? 0.06 * Math.pow(sr, 1.2) + sk * 0.05 : 0) + (zone === 'ice' ? sk * 0.04 : 0), 0.08);
+    T(e.gv.s.playbackRate, 0.7 + sr * 0.7, 0.08); T(e.gv.fl.frequency, sand ? 900 : 1500 + sr * 1200, 0.08); T(e.gv.gn.gain, loose * (surf === 'off' ? 0.28 : 0.2) * (sand ? 0.7 : 1) * clamp(sr / 0.1, 0, 1), 0.05);
+    T(e.ws.gn.gain, (zone === 'wet' ? 0.03 * Math.pow(sr, 1.2) + sk * 0.03 : 0) + (zone === 'ice' ? sk * 0.04 : 0), 0.08);
     const road = surf === 'road' ? (zone === 'ice' ? 0.01 : 0.045) * clamp(sr * 1.6, 0, 1) : 0;     // low tyre/road rumble
-    T(e.rb.gn.gain, road + (surf === 'off' ? 0.55 * clamp(sr * 1.5, 0, 1) : 0), 0.06);
-    T(e.kb.s.playbackRate, 0.5 + sr * 1.1, 0.03); T(e.kb.gn.gain, surf === 'kerb' ? 0.5 * clamp(sr * 2, 0, 1) : 0, 0.03);
+    T(e.rb.gn.gain, road + (surf === 'off' ? 0.3 * clamp(sr * 1.5, 0, 1) : 0), 0.06);
+    T(e.kb.s.playbackRate, 0.5 + sr * 1.1, 0.03); T(e.kb.gn.gain, surf === 'kerb' ? 0.3 * clamp(sr * 2, 0, 1) : 0, 0.03);
   }
 
   // nearest AI engines: [{ dist, rel, rpm, pan }]
   updateOthers(list = []) {
     const e = this.engine; if (!e || !e.built || !e.others.length || !A_ok(this)) return;
-    const t = this.ctx.currentTime, L = (list || []).filter((o) => o && Number.isFinite(o.dist)).sort((a, b) => a.dist - b.dist).slice(0, 3), sp = ENGINES.v6, aiR = this.A.ai.rpm;
+    const t = this.ctx.currentTime, L = (list || []).filter((o) => o && Number.isFinite(o.dist)).sort((a, b) => a.dist - b.dist).slice(0, 2), sp = ENGINES.v6, aiR = this.A.ai.rpm;
     e.others.forEach((v, i) => {
       const o = L[i];
       if (!o) { v.g.gain.setTargetAtTime(0, t, 0.08); return; }
       const d = Math.max(1, o.dist), rn = clamp((clamp(fin(o.rpm, 0.55), 0.12, 1) - 0.18) / 0.82, 0, 1), dopp = 1 + clamp(fin(o.rel), -45, 45) * 0.0042;
       v.s.playbackRate.setTargetAtTime(clamp((sp.idle + rn * (sp.red - sp.idle)) / aiR, 0.4, 1.9) * dopp * (0.95 + i * 0.025), t, 0.05);
-      v.g.gain.setTargetAtTime(clamp(0.9 / (1 + Math.pow(d / 9, 1.5)), 0, 0.9), t, 0.06);
-      v.lp.frequency.setTargetAtTime(400 + 5000 / (1 + d / 14), t, 0.06);
+      v.g.gain.setTargetAtTime(clamp(0.4 / (1 + Math.pow(d / 8, 1.6)), 0, 0.4), t, 0.06);
+      v.lp.frequency.setTargetAtTime(350 + 2200 / (1 + d / 14), t, 0.06);
       if (v.pan) v.pan.pan.setTargetAtTime(clamp(fin(o.pan), -1, 1), t, 0.06);
     });
   }
@@ -412,10 +412,8 @@ export class Audio {
   _shiftBlip(up, e) {
     const t = this.t(); if (t < this._shiftCool) return; this._shiftCool = t + 0.18;
     const sp = (e && e.v && e.v.sp) || ENGINES[this.vehType];
-    this.noise(up ? 0.05 : 0.07, { gain: (up ? 0.07 : 0.1) * (sp.ev ? 0.3 : 1), f0: up ? 2600 : 1500, f1: up ? 1200 : 700, q: 1.3, bus: this.engBus });
-    this.tone(up ? 100 : 80, 0.09, { type: 'sine', gain: 0.1, slide: -35, bus: this.engBus });
-    if (sp.turbo > 0.3 && up) this.tone(2800, 0.12, { type: 'sine', gain: 0.012 * sp.turbo, slide: -1400, bus: this.engBus, when: 0.02 });
-    if (!up && sp.pops > 0.3) this._pop(0.6, 0.06);
+    this.noise(up ? 0.05 : 0.07, { gain: (up ? 0.03 : 0.05) * (sp.ev ? 0.3 : 1), f0: up ? 2600 : 1500, f1: up ? 1200 : 700, q: 1.3, bus: this.engBus });
+    this.tone(up ? 100 : 80, 0.09, { type: 'sine', gain: 0.05, slide: -35, bus: this.engBus });
   }
   _pop(s, when = 0) {    // exhaust pop: bandpassed crack + low thud
     this.noise(0.07, { gain: 0.07 + 0.1 * s, f0: 2400 + Math.random() * 800, f1: 500, q: 1.2, when, bus: this.engBus });

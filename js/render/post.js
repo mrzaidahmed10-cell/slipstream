@@ -31,7 +31,7 @@ const GradeShader = {
       // chromatic fringe grows towards the edges and with boost
       vec2 f = c * (uFringe + uBoost * 0.0016) * (0.3 + r2 * 3.0);
       vec3 col;
-      float blur = uSpeed * smoothstep(0.02, 0.45, r2) * 0.085;
+      float blur = uSpeed * smoothstep(0.06, 0.5, r2) * 0.04;
       if (blur > 0.0004) {
         vec3 acc = vec3(0.0); float wsum = 0.0;
         for (int i = 0; i < 12; i++) {

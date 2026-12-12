@@ -64,7 +64,7 @@ void main(){
   // sun
   float sd = max(dot(d, uSunDir), 0.0);
   float disc = smoothstep(uSunSize, uSunSize * 0.82, 1.0 - sd);
-  col += uSunColor * (pow(sd, 900.0) * 3.2 + pow(sd, 60.0) * 0.28 + pow(sd, 8.0) * 0.09);
+  col += uSunColor * (pow(sd, 900.0) * 2.2 + pow(sd, 80.0) * 0.12 + pow(sd, 10.0) * 0.04);
   col = mix(col, uSunColor * 1.9, disc * step(0.0, uSunSize));
   // moon
   if (uMoon > 0.0){

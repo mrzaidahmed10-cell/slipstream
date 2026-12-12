@@ -346,9 +346,9 @@ export class Weather {
       u.uCenter.value.set(camP.x + this._fwd.x * 9, camP.y + 3.5, camP.z + this._fwd.z * 9);
       // streak direction: drop velocity relative to the (moving) camera
       u.uVel.value.set(windX - hx * speed, -fall, windZ - hz * speed);
-      u.uDensity.value = clamp01(s.rain);
+      u.uDensity.value = clamp01(s.rain) * 0.55;
       u.uWidth.value = Math.max(0.7, this._res.y / 900);
-      u.uAlpha.value = 0.28 + 0.12 * s.rain;
+      u.uAlpha.value = 0.16 + 0.08 * s.rain;
       u.uLen.value = 0.022;
       if (this.splash) {
         const su = this.splashMat.uniforms;

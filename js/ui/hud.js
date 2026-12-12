@@ -47,7 +47,7 @@ export class HUD {
         <div class="g-speed"><b id="h-spd">0</b><span>MPH</span></div>
         <div class="g-gear"><small>GEAR</small><b id="h-gear">N</b></div>
         <div class="g-rpm"><b id="h-rpm">0</b><small>RPM</small></div>
-        <div class="g-nit">NITRO</div>
+        <div class="g-nit"></div>
         <div class="g-jump" id="h-jump"><i></i><span>JUMP</span><kbd>J</kbd></div><div class="g-mode" id="h-mode"></div><div class="shiftlight" id="h-sl"></div>
         <div class="surface" id="h-surf"></div>
         <div class="drift-meter" id="h-drift"><i></i><u></u><u></u></div>
@@ -121,7 +121,8 @@ export class HUD {
     // standings
     const sk = s.order.map((o) => o.id + o.rank).join(',');
     set('stand', sk, () => {
-      const rows = s.order.slice(0, 8).map((o) => { const c = (PAINT_BY_ID[o.color] || { color: '#999' }).color; return `<div class="st ${o.isPlayer ? 'me' : ''} ${o.team != null ? 't' + o.team : ''}"><b>${o.rank}</b><i style="background:${c}"></i><span>${o.name}</span></div>`; });
+      const pi = Math.max(0, s.order.findIndex((o) => o.isPlayer)), lo = Math.max(0, Math.min(pi - 2, s.order.length - 5)), shown = s.order.length <= 5 ? s.order : s.order.slice(lo, lo + 5);
+      const rows = shown.map((o) => { const c = (PAINT_BY_ID[o.color] || { color: '#999' }).color; return `<div class="st ${o.isPlayer ? 'me' : ''} ${o.team != null ? 't' + o.team : ''}"><b>${o.rank}</b><i style="background:${c}"></i><span>${o.name}</span></div>`; });
       E['h-stand'].innerHTML = rows.join('');
       if (E['h-team']) { const pts = [0, 0]; let any = false; for (const o of s.order) if (o.team != null && o.finished) { pts[o.team] += Math.max(0, 9 - o.rank); any = true; } E['h-team'].textContent = s.order.some((o) => o.team != null) ? `BLUE ${pts[0]} · RED ${pts[1]}` : ''; }
     });
