@@ -46,6 +46,20 @@ export const TRACK_DEFS = [
     ctrl: [[0, 0], [0, 100], [0, 200], [0, 270], [40, 320], [110, 335], [200, 330], [265, 300], [290, 240], [275, 170], [225, 130], [160, 125], [110, 90], [105, 30], [150, -15], [230, -30], [300, -60], [330, -125], [310, -195], [250, -240], [170, -255], [100, -235], [60, -190], [40, -140], [0, -90]],
   },
   {
+    id: 'canyon', name: 'Canyon Rush', theme: 'desert', laps: 3, width: 30, wallGap: 14, scale: 1.05,
+    blurb: 'A huge, fast desert loop: flat-out sweepers and one brutal hairpin.',
+    difficulty: 2, itemRows: 8, pads: 6,
+    zones: [{ type: 'sand', u: 0.22, len: 35 }, { type: 'sand', u: 0.6, len: 35 }],
+    ctrl: [[0, 0], [0, 130], [-10, 240], [-60, 320], [-150, 360], [-250, 350], [-320, 300], [-335, 225], [-290, 165], [-215, 150], [-160, 110], [-165, 40], [-225, -10], [-295, -30], [-345, -85], [-340, -160], [-285, -215], [-205, -240], [-130, -250], [-60, -235], [-15, -190], [0, -120], [0, -50]],
+  },
+  {
+    id: 'ridge', name: 'Ridge Rally', theme: 'forest', laps: 3, width: 23, wallGap: 11, scale: 0.85,
+    blurb: 'Tight, technical switchbacks through the pines. No room to breathe.',
+    difficulty: 4, itemRows: 8, pads: 5,
+    zones: [{ type: 'wet', u: 0.3, len: 45 }, { type: 'wet', u: 0.75, len: 40 }],
+    ctrl: [[0, 0], [0, 90], [20, 160], [80, 195], [150, 175], [175, 115], [140, 60], [85, 35], [75, -25], [120, -75], [190, -90], [250, -50], [285, 10], [275, 85], [235, 140], [250, 205], [310, 235], [320, 300], [270, 345], [195, 335], [150, 290], [95, 300], [40, 340], [-30, 330], [-70, 280], [-60, 215], [-100, 160], [-170, 150], [-215, 100], [-205, 35], [-150, -10], [-140, -80], [-100, -140], [-40, -165], [0, -130], [0, -60]],
+  },
+  {
     id: 'training', name: 'Proving Grounds', theme: 'stadium', laps: 99, width: 30, wallGap: 4, hidden: true, training: true,
     blurb: 'Closed course for the test drive.',
     difficulty: 0, itemRows: 2, pads: 2, zones: [],
@@ -56,6 +70,7 @@ export const TRACK_DEFS = [
 export const CUPS = [
   { id: 'sun', name: 'Sun Cup', tracks: ['apex', 'dune', 'cove'] },
   { id: 'moon', name: 'Moon Cup', tracks: ['frost', 'redwood', 'neon'] },
+  { id: 'star', name: 'Star Cup', tracks: ['canyon', 'ridge', 'neon~m'] },
 ];
 
 const cache = new Map();

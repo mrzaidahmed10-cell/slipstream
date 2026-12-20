@@ -10,9 +10,9 @@
 const ENC = new TextEncoder();
 const ITER = 100000; // Workers' PBKDF2 maximum
 const SESSION_TTL = 60 * 60 * 24 * 30;
-const TRACKS = ['apex', 'dune', 'frost', 'cove', 'redwood', 'neon'];
+const TRACKS = ['apex', 'dune', 'frost', 'cove', 'redwood', 'neon', 'canyon', 'ridge'];
 // Minimum plausible times (seconds) — a cheap sanity filter, not real anti-cheat.
-const MIN_LAP = { apex: 30, dune: 31, frost: 38, cove: 32, redwood: 38, neon: 33 };
+const MIN_LAP = { apex: 30, dune: 31, frost: 38, cove: 32, redwood: 38, neon: 33, canyon: 32, ridge: 39 };
 
 const json = (data, status = 200, extra = {}) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra } });

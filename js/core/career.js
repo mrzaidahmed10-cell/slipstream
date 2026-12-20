@@ -39,11 +39,11 @@ export const EVENTS = [
   // Elite
   E('elite', 'e1', 'Mirror Mirror', 'race', 'neon~m', { diff: 'hard' }, [O.place(3), O.drifts(10), O.slings(3)]),
   E('elite', 'e2', 'Storm Front', 'race', 'cove', { diff: 'hard', weather: 'storm', tod: 'dusk' }, [O.place(3), O.clean(3), O.flips(2)]),
-  E('elite', 'e3', 'Perfect Shift', 'race', 'apex', { diff: 'hard', laps: 5, tod: 'night' }, [O.place(2), O.shifts(4), O.clean(8)]),
+  E('elite', 'e3', 'Perfect Shift', 'race', 'canyon', { diff: 'hard', laps: 5, tod: 'night' }, [O.place(2), O.shifts(4), O.clean(8)]),
   E('elite', 'e4', 'Snow Cull', 'elim', 'frost~m', { diff: 'hard', weather: 'snow' }, [O.place(3), O.place(2), O.place(1)]),
   E('elite', 'e5', 'Three Is a Crowd', 'team', 'redwood~m', { diff: 'hard', team: '3v3' }, [O.place(3), O.slings(3), O.drifts(8)]),
   // Legend
-  E('legend', 'l1', 'Fog of War', 'race', 'redwood', { diff: 'insane', weather: 'fog', laps: 3, tod: 'dusk' }, [O.place(2), O.clean(2), O.slings(4)]),
+  E('legend', 'l1', 'Fog of War', 'race', 'ridge', { diff: 'insane', weather: 'fog', laps: 3, tod: 'dusk' }, [O.place(2), O.clean(2), O.slings(4)]),
   E('legend', 'l2', 'Desert Gauntlet', 'elim', 'dune', { diff: 'insane' }, [O.place(3), O.place(2), O.place(1)]),
   E('legend', 'l3', 'Neon Grand Finale', 'race', 'neon', { diff: 'insane', laps: 5 }, [O.place(1), O.flips(3), O.clean(4)]),
   E('legend', 'l4', 'Ice Cold', 'race', 'frost~m', { diff: 'insane', weather: 'snow' }, [O.place(1), O.drifts(12), O.slings(5)]),

@@ -41,3 +41,5 @@ Real-time multiplayer later will need Workers + Durable Objects.
 - **Live Career objectives** tick off / fail during the race.
 - **3 new items**: EMP Pulse (slows rivals within 32 m), Phase Cloak (5 s ghost + invulnerable), Launch Spring (instant jump for flips).
 - **Photo mode** (Pause → Photo mode): orbit camera, FOV/tilt, five filters, PNG capture.
+
+- **2 new tracks**: Canyon Rush (fast desert loop) and Ridge Rally (tight forest switchbacks), plus a Star Cup.
