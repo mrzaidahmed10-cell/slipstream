@@ -579,6 +579,9 @@ export class Audio {
         const it = p.item;
         if (it === 'turbo') this._sfx('turbo', { vol: v * 0.9 }); else if (it === 'triple') [0, 0.12, 0.24].forEach((w) => this.tone(500, 0.14, { type: 'square', gain: 0.1 * v, slide: 400, when: w, filter: { type: 'lowpass', f: 2200 } }));
         else if (['oil', 'mine', 'seeker', 'shield'].includes(it)) this._sfx(it, { vol: v });
+        else if (it === 'ghost') this._sfx('shield', { vol: v });
+        else if (it === 'pulse') { this.tone(160, 0.5, { type: 'sine', gain: 0.22 * v, slide: -100 }); this.noise(0.4, { gain: 0.12 * v, f0: 3000, f1: 300, type: 'lowpass' }); }
+        else if (it === 'spring') { this.tone(220, 0.25, { type: 'triangle', gain: 0.15 * v, slide: 500 }); this.bell(880, 0.3, 0.08 * v, 0.1); }
         else { this.tone(500, 0.14, { type: 'square', gain: 0.1 * v, slide: 300, filter: { type: 'lowpass', f: 2500 } }); this.noise(0.12, { gain: 0.1 * v, f0: 2000, f1: 5000 }); }
         break;
       }

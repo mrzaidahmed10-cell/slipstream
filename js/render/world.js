@@ -1,6 +1,11 @@
 // Builds the full 3D world for a track: terrain, road, kerbs, walls, gate, pickups, scenery, sky, weather.
 import { THREE, canvasTex, fbm, noise2, GeoBuilder, mat4, glowTex, dispose } from './gfx.js';
 import { createSky } from './sky.js';
+const TOD_LIGHT = {
+  noon: { sun: '#fff6e0', sunDir: [0.3, 0.9, 0.3], sunMul: 1.1, hemiSky: '#a6c8f5', hemiMul: 1.05, fog: '#cfe2f5', exposure: 1.0 },
+  dusk: { sun: '#ff8a50', sunDir: [0.55, 0.14, 0.6], sunMul: 0.75, hemiSky: '#7a5aa8', hemiGround: '#3a2a44', hemiMul: 0.85, fog: '#a05a70', exposure: 1.1 },
+  night: { sun: '#8fa8ff', sunDir: [-0.4, 0.5, 0.6], sunMul: 0.22, hemiSky: '#2a3a8a', hemiGround: '#0c1024', hemiMul: 0.5, fog: '#0a1030', fogNear: 60, fogFar: 520, exposure: 1.45 },
+};
 import { THEMES } from './themes.js';
 import { rng, clamp, smoothstep, lerp } from '../core/util.js';
 import { zoneAt } from '../core/tracks.js';
@@ -286,7 +291,7 @@ function createWeather(kind, camera) {
 }
 
 // ---------------------------------------------------------------- main
-export function buildWorld(track, { quality = 'high', renderer = null } = {}) {
+export function buildWorld(track, { quality = 'high', renderer = null, tod = 'default' } = {}) {
   const T = THEMES[track.theme];
   const group = new THREE.Group();
   const rnd = rng(track.id.split('').reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
@@ -295,8 +300,9 @@ export function buildWorld(track, { quality = 'high', renderer = null } = {}) {
   const corr = track.baseWidth / 2 + track.wallGap;
 
   // ---- sky + lighting
-  const sky = createSky(track.theme);
-  const L = T.light;
+  const sky = createSky(track.theme, tod);
+  const TL = TOD_LIGHT[tod];
+  const L = TL ? { ...T.light, sun: TL.sun, sunInt: T.light.sunInt * TL.sunMul, sunDir: TL.sunDir, hemiSky: TL.hemiSky, hemiGround: TL.hemiGround || T.light.hemiGround, hemiInt: T.light.hemiInt * TL.hemiMul, fog: TL.fog, fogNear: TL.fogNear || T.light.fogNear, fogFar: TL.fogFar || T.light.fogFar, exposure: TL.exposure } : T.light;
   const hemi = new THREE.HemisphereLight(L.hemiSky, L.hemiGround, L.hemiInt);
   const sun = new THREE.DirectionalLight(L.sun, L.sunInt);
   const sdir = sky.sunDir.clone();

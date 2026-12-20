@@ -97,8 +97,13 @@ export const SKY_THEMES = {
   city: { top: '#03061a', mid: '#141238', horizon: '#6b2a78', ground: '#0b0b1c', sunDir: [0, -0.5, 1], sunColor: '#000000', cloud: 0.25, cloudLit: '#6a4c9a', cloudDark: '#1a1636', stars: 0.9, aurora: 0, sunSize: 0, moon: 1, moonDir: [-0.45, 0.5, 0.74], haze: 0.7 },
 };
 
-export function createSky(theme) {
-  const T = SKY_THEMES[theme] || SKY_THEMES.desert;
+export const TOD_SKY = {
+  noon: { top: '#2a6fd0', mid: '#7ab4ee', horizon: '#e4f0ff', sunDir: [0.3, 0.9, 0.3], sunColor: '#fff6e0', stars: 0, moon: 0, aurora: 0, cloud: 0.34, sunSize: 0.0006 },
+  dusk: { top: '#2b2a6e', mid: '#a0508a', horizon: '#ff9a5a', sunDir: [0.55, 0.07, 0.6], sunColor: '#ff8a50', stars: 0.15, moon: 0, cloudLit: '#ffb08a', cloudDark: '#4a2a5a' },
+  night: { top: '#01030f', mid: '#091034', horizon: '#1b2650', ground: '#05070f', sunDir: [0, -0.5, 1], sunColor: '#000000', stars: 1, moon: 1, moonDir: [-0.4, 0.5, 0.6], cloud: 0.25, cloudLit: '#4a5a9a', cloudDark: '#0a1030' },
+};
+export function createSky(theme, tod) {
+  const T = { ...(SKY_THEMES[theme] || SKY_THEMES.desert), ...(TOD_SKY[tod] || {}) };
   const v3 = (a) => new THREE.Vector3(...a).normalize();
   const mat = new THREE.ShaderMaterial({
     vertexShader: vert, fragmentShader: frag, side: THREE.BackSide, depthWrite: false, fog: false,

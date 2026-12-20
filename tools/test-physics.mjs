@@ -1,6 +1,7 @@
 // Jump / flip / manual-gearbox checks (headless).
 import { Race } from '../js/core/race.js';
 import { getTrack } from '../js/core/tracks.js';
+import { VEHICLES } from '../js/core/vehicles.js';
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 function mk() {
   const track = getTrack('apex');
@@ -60,4 +61,21 @@ ok(k.gear === 2, 'manual upshift works'); step({ throttle: 1, manual: true }, 60
   for (let i = 0; i < 60 * 40; i++) { r.step(1 / 60); maxD = Math.max(maxD, ...r.karts.map((k) => k.draft)); }
   ok(maxD > 0.2, 'draft charge builds behind another car (max ' + maxD.toFixed(2) + ')');
 }
+
+// ---- new items: pulse slows nearby karts, ghost grants invulnerability, spring launches
+{
+  const track = getTrack('apex');
+  const entries = [0, 1, 2].map((i) => ({ id: 'a' + i, name: 'A' + i, vehicle: VEHICLES[i].id, color: '#fff', skill: 0.5 }));
+  const race = new Race({ track, laps: 3, entries, seed: 3, rubber: 0 });
+  for (let i = 0; i < 60 * 9; i++) race.step(1 / 60);
+  const k = race.karts[0], o = race.karts[1];
+  o.x = k.x + 6; o.z = k.z; o.speed = 40; k.item = 'pulse'; k.rollT = 0; k.itemCd = 0; race.useItem(k);
+  ok(o.speed < 30, 'pulse slows nearby kart (' + o.speed.toFixed(1) + ')');
+  k.item = 'ghost'; k.itemCd = 0; race.useItem(k); ok(k.ghostT > 4 && k.invulnT > 4, 'ghost grants invuln');
+  ok(!race.hitKart(k, 'mine'), 'ghost blocks hits');
+  k.item = 'spring'; k.itemCd = 0; k.air = false; race.useItem(k); ok(k.air && k.vy > 11.5, 'spring launches');
+  
+}
+
+
 console.log(fails ? fails + ' FAILED' : 'physics ok'); process.exit(fails ? 1 : 0);

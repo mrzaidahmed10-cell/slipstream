@@ -103,10 +103,10 @@ export class Game {
   }
   stopLoopSounds() { this.audio.stopEngine(); }
 
-  async buildScene(trackId) {
+  async buildScene(trackId, tod = 'default') {
     const track = getTrack(trackId);
     this.scene = new THREE.Scene();
-    this.world = buildWorld(track, { quality: this.settings.quality, renderer: this.renderer });
+    this.world = buildWorld(track, { quality: this.settings.quality, renderer: this.renderer, tod });
     this.scene.add(this.world.group, this.world.sky.mesh);
     this.scene.fog = this.world.fog; this.scene.background = new THREE.Color(this.world.bg);
     this.scene.environment = this.world.env;
@@ -132,7 +132,7 @@ export class Game {
   async startRace(cfg) {
     this.clearScene();
     this.mode = 'race'; this.cfg = cfg; this.resultsSent = false; this.finishTimer = 0; this.paused = false;
-    const track = await this.buildScene(cfg.trackId);
+    const track = await this.buildScene(cfg.trackId, cfg.tod || 'default');
     const wkind = pickWeather(cfg.weather, track.theme, cfg.seed ?? 1); cfg.weatherKind = wkind;
     if (cfg.weather !== 'none') {
       this.weather = new Weather(this.scene, this.camera, this.renderer, this.settings.quality);
@@ -514,7 +514,25 @@ export class Game {
   }
   setCameraMode(m) { this.camMode = clamp(m | 0, 0, CAM_MODES.length - 1); this.cam.init = false; }
 
+  // ---- photo mode (free orbit around the focused car while paused)
+  startPhoto() { const k = this.focusKart(); this.photo = { yaw: k.h + Math.PI + 0.5, pitch: 0.22, dist: 7.5, fov: 48, h: 0, roll: 0 }; this.photoFilter('none'); }
+  stopPhoto() { this.photo = null; this.cam.init = false; this.camera.rotation.z = 0; if (this.track) this.post.look(POST_LOOK[this.track.theme] || POST_LOOK.stadium); }
+  photoFilter(name) {
+    const b = POST_LOOK[this.track?.theme] || POST_LOOK.stadium;
+    const f = { none: {}, vivid: { sat: 1.5, con: 1.12, bloom: b.bloom * 1.2 }, noir: { sat: 0.03, con: 1.25, vig: 0.55 }, vintage: { sat: 0.78, con: 1.04, vig: 0.55, tint: [1.12, 1.0, 0.82] }, dream: { bloom: 0.9, threshold: 0.7, sat: 1.2, tint: [1.04, 0.98, 1.1] } }[name] || {};
+    this.post.look({ ...b, ...f });
+  }
+  photoCamera() {
+    const ph = this.photo, cam = this.camera, k = this.focusKart(), vis = this.visuals.get(k.id); if (!vis) return;
+    const kp = vis.v.root.position, cp = Math.cos(ph.pitch);
+    const tx = kp.x, ty = kp.y + 0.7 + ph.h, tz = kp.z;
+    cam.position.set(tx + Math.sin(ph.yaw) * cp * ph.dist, ty + Math.sin(ph.pitch) * ph.dist, tz + Math.cos(ph.yaw) * cp * ph.dist);
+    cam.position.y = Math.max(cam.position.y, 0.25);
+    cam.up.set(0, 1, 0); cam.lookAt(tx, ty, tz); cam.rotateZ(ph.roll);
+    if (cam.fov !== ph.fov) { cam.fov = ph.fov; cam.updateProjectionMatrix(); }
+  }
   updateCamera(dt, t, alpha) {
+    if (this.photo) return this.photoCamera();
     const cam = this.camera, c = this.cam, race = this.race;
     { const o = this.orbit; if (!o.drag) { const k2 = 1 - Math.exp(-(dt || 0.016) * 4.5); o.yaw -= o.yaw * k2; o.pitch -= o.pitch * k2; } }
     const k = this.focusKart();
@@ -650,6 +668,7 @@ export class Game {
         case 'explosion': this.fx.explosion(e.x, e.z); a.sfx('explosion'); if (player && Math.hypot(player.x - e.x, player.z - e.z) < 25) this.cam.shake = 1.5; break;
         case 'projectile-hit': this.fx.burst(e.x, 1, e.z, '#46ffe0', 24); break;
         case 'shield': if (mine) a.sfx('shield'); break;
+        case 'pulse': this.fx.burst(e.x, 0.8, e.z, '#7df9ff', 50); this.fx.burst(e.x, 0.4, e.z, '#ffffff', 24); if (this.focusKart().id === e.id || Math.hypot(this.focusKart().x - e.x, this.focusKart().z - e.z) < 32) this.cam.shake = Math.max(this.cam.shake, 0.6); break;
         case 'shield-pop': if (mine) a.sfx('pop'); if (k) this.fx.burst(k.x, 1, k.z, '#6ab8ff', 24); break;
         case 'lap': if (mine) a.sfx(e.lap === race.laps - 1 ? 'final-lap' : 'lap'); break;
         case 'shift': if (mine && e.dir > 0) a.sfx('shift'); break;

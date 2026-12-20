@@ -8,6 +8,9 @@ export const ITEM_ICONS = {
   seeker: s('<g fill="none" stroke="#2ee6c8" stroke-width="3" stroke-linecap="round"><circle cx="24" cy="24" r="14"/><circle cx="24" cy="24" r="5" fill="#2ee6c8"/><path d="M24 2v9M24 37v9M2 24h9M37 24h9"/></g>'),
   shield: s('<path d="M24 4 8 10v12c0 11 7 18 16 22 9-4 16-11 16-22V10z" fill="#4da3ff" stroke="#d6e9ff" stroke-width="2.2" stroke-linejoin="round"/><path d="M24 12v26M14 20h20" stroke="#fff" stroke-width="2.5" opacity=".55"/>'),
 };
+ITEM_ICONS.pulse = s('<g fill="none" stroke="#7df9ff" stroke-width="3" stroke-linecap="round"><circle cx="24" cy="24" r="4" fill="#7df9ff"/><circle cx="24" cy="24" r="11"/><circle cx="24" cy="24" r="18" opacity=".6"/></g>');
+ITEM_ICONS.ghost = s('<path d="M10 42V22a14 14 0 0 1 28 0v20l-5-4-4 4-5-4-5 4-4-4z" fill="#c9a8ff" stroke="#efe6ff" stroke-width="2" stroke-linejoin="round"/><circle cx="19" cy="22" r="3" fill="#2a1a5a"/><circle cx="29" cy="22" r="3" fill="#2a1a5a"/>');
+ITEM_ICONS.spring = s('<path d="M14 40h20M16 34h16M14 28h20M16 22h16M24 4v14M17 11l7-7 7 7" fill="none" stroke="#7dff7d" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>');
 export const ICON = {
   flag: s('<path d="M10 42V6M10 8h26l-5 9 5 9H10" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>'),
   trophy: s('<path d="M14 6h20v12a10 10 0 0 1-20 0zM14 10H6c0 8 3 12 9 13M34 10h8c0 8-3 12-9 13M24 28v8M16 42h16M18 36h12" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>'),

@@ -35,3 +35,9 @@ Real-time multiplayer later will need Workers + Durable Objects.
 - **Elimination**: last place is knocked out every 17 s; last one standing wins.
 - **Slipstream**: tuck behind a rival to charge the draft bar, then slingshot past.
 - **Mirror layouts** for every track (Setup → Layout), and **24 Achievements** with coin rewards.
+
+## v8
+- **Time of day** (Setup → Time of day, and used by some Career events): Noon, Dusk, Night.
+- **Live Career objectives** tick off / fail during the race.
+- **3 new items**: EMP Pulse (slows rivals within 32 m), Phase Cloak (5 s ghost + invulnerable), Launch Spring (instant jump for flips).
+- **Photo mode** (Pause → Photo mode): orbit camera, FOV/tilt, five filters, PNG capture.

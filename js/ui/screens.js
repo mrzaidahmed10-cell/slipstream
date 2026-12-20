@@ -269,7 +269,7 @@ export const screens = {
   screenSetup(mode) {
     this.setBack(() => this.screenMenu());
     const p = store.profile;
-    const opts = this.opts ||= { laps: p.settings.laps || 3, difficulty: p.difficulty || 'auto', items: true, track: 'apex', cup: 'sun', team: '2v2', weather: 'auto' };
+    const opts = this.opts ||= { laps: p.settings.laps || 3, difficulty: p.difficulty || 'auto', items: true, track: 'apex', cup: 'sun', team: '2v2', weather: 'auto', tod: 'default' };
     opts.difficulty = opts.difficulty || 'auto';
     const title = { elim: 'Elimination', quick: 'Quick race', time: 'Time trial', gp: 'Grand Prix', team: 'Team battle' }[mode];
     this.demoOff();
@@ -293,6 +293,7 @@ export const screens = {
 
       if (mode === 'team') o.push(`<div><div class="sect">Format</div><div class="opts">${['1v1', '2v2', '3v3'].map((m) => `<button class="opt ${opts.team === m ? 'on' : ''}" data-team="${m}">${m}</button>`).join('')}</div><div class="tiny dim" style="margin-top:6px">${{ '1v1': 'Head-to-head duel.', '2v2': 'You + 1 AI teammate vs 2 rivals.', '3v3': 'You + 2 AI teammates vs 3 rivals.' }[opts.team]}</div></div>`);
       if (mode !== 'gp') o.push(`<div><div class="sect">Layout</div><div class="opts"><button class="opt ${!opts.mirror ? 'on' : ''}" data-mir="0">Normal</button><button class="opt ${opts.mirror ? 'on' : ''}" data-mir="1">Mirror</button></div></div>`);
+      if (mode !== 'gp') o.push(`<div><div class="sect">Time of day</div><div class="opts">${[['default', 'Track default'], ['noon', 'Noon'], ['dusk', 'Dusk'], ['night', 'Night']].map(([k, l]) => `<button class="opt ${opts.tod === k ? 'on' : ''}" data-tod="${k}">${l}</button>`).join('')}</div></div>`);
       if (mode !== 'gp') o.push(`<div><div class="sect">Weather</div><div class="opts">${[['auto', 'Auto'], ['clear', 'Clear'], ['rain', 'Rain'], ['storm', 'Storm'], ['snow', 'Snow'], ['fog', 'Fog']].map(([k, l]) => `<button class="opt ${opts.weather === k ? 'on' : ''}" data-wx="${k}">${l}</button>`).join('')}</div></div>`);
       if (mode !== 'time') {
         o.push(`<div><div class="sect">Rival difficulty</div><div class="opts">${DIFFICULTIES.map((d) => `<button class="opt ${opts.difficulty === d.id ? 'on' : ''}" data-diff="${d.id}">${d.name}${d.id === 'auto' ? `<small>${classFor(p.rating).name}</small>` : ''}</button>`).join('')}</div><div class="tiny dim" style="margin-top:6px">${DIFFICULTIES.find((d) => d.id === opts.difficulty).blurb}</div></div>`);
@@ -302,8 +303,8 @@ export const screens = {
       $('#go', el).textContent = mode === 'gp' ? 'Start cup' : mode === 'elim' ? 'Start elimination' : 'Start race';
     };
     el.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-track],[data-cup],[data-laps],[data-diff],[data-items],[data-team],[data-wx],[data-mir]'); if (!b) return;
-      const d = b.dataset; if (d.track) opts.track = d.track; if (d.cup) opts.cup = d.cup; if (d.laps) opts.laps = +d.laps; if (d.diff) opts.difficulty = d.diff; if (d.items != null) opts.items = d.items === '1'; if (d.team) opts.team = d.team; if (d.wx) opts.weather = d.wx; if (d.mir != null) opts.mirror = d.mir === '1';
+      const b = e.target.closest('[data-track],[data-cup],[data-laps],[data-diff],[data-items],[data-team],[data-wx],[data-mir],[data-tod]'); if (!b) return;
+      const d = b.dataset; if (d.track) opts.track = d.track; if (d.cup) opts.cup = d.cup; if (d.laps) opts.laps = +d.laps; if (d.diff) opts.difficulty = d.diff; if (d.items != null) opts.items = d.items === '1'; if (d.team) opts.team = d.team; if (d.wx) opts.weather = d.wx; if (d.tod) opts.tod = d.tod; if (d.mir != null) opts.mirror = d.mir === '1';
       this.audio.sfx('ui'); draw();
     });
     $('#go', el).onclick = () => { this.audio.sfx('ui-ok'); store.update({ difficulty: opts.difficulty }); const o2 = { ...opts, track: opts.mirror && mode !== 'gp' ? opts.track + '~m' : opts.track }; mode === 'gp' ? this.runCup(opts) : mode === 'team' ? this.runTeam(o2) : mode === 'time' ? this.runTimeTrial(o2) : mode === 'elim' ? this.runElim(o2) : this.runQuick(o2); };
@@ -317,6 +318,7 @@ export const screens = {
     const tid = this.raceCtl?.cfg?.trackId;
     wrap.innerHTML = `<div class="panel modal"><h2>Paused</h2>${tid ? `<img class="pause-map" src="${trackMap(tid, 420, 230, { numbers: false })}" alt="">` : ''}
       <button class="btn primary wide" data-p="resume">Resume</button>
+      <button class="btn wide" data-p="photo">Photo mode</button>
       <button class="btn wide" data-p="respawn">Respawn on track</button>
       <button class="btn wide" data-p="restart">Restart race</button>
       <button class="btn ghost wide" data-p="quit">Quit to menu</button>
@@ -327,13 +329,14 @@ export const screens = {
       const b = e.target.closest('[data-p]'); if (!b) return; this.audio.sfx('ui');
       const a = b.dataset.p;
       if (a === 'resume') this.hidePause();
+      else if (a === 'photo') this.startPhotoMode();
       else if (a === 'respawn') { this.hidePause(); this.input.resetFlag = true; }
       else if (a === 'restart') { this.hidePause(); this.restartRace(); }
       else if (a === 'quit') { this.hidePause(); this.quitRace(); }
     };
     $('[data-p=resume]', wrap).focus();
   },
-  hidePause() { const w = $('#pause'); if (w) w.remove(); this.paused = false; this.game.pause(false); this.setBack(this.pauseBack || null); },
+  hidePause() { if (this.photoOn) return this.exitPhoto(); const w = $('#pause'); if (w) w.remove(); this.paused = false; this.game.pause(false); this.setBack(this.pauseBack || null); },
 
   // ---------------------------------------------------------------- results
   screenResults({ results, cfg, summary, delta, gp, ratingNow, coachNote, careerEv }) {

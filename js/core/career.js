@@ -2,15 +2,15 @@
 // Objectives are evaluated against the finished race (place + the player's per-race stats).
 
 export const OBJ = {
-  place: (n) => ({ id: 'place' + n, text: n === 1 ? 'Win the race' : `Finish top ${n}`, test: (r) => r.finished && r.place <= n, live: (s) => s.place }),
-  flips: (n) => ({ id: 'flips' + n, text: `Land ${n} flip${n > 1 ? 's' : ''}`, test: (r) => r.stats.flips >= n }),
-  clean: (n = 0) => ({ id: 'clean' + n, text: n ? `Hit walls or karts ≤ ${n} times` : 'No collisions', test: (r) => r.finished && r.stats.hits + r.stats.wallHits <= n }),
-  drifts: (n) => ({ id: 'drifts' + n, text: `${n} drift boosts`, test: (r) => r.stats.driftBoosts >= n }),
-  shifts: (n) => ({ id: 'shifts' + n, text: `${n} perfect shifts`, test: (r) => r.stats.perfectShifts >= n }),
-  slings: (n) => ({ id: 'slings' + n, text: `${n} slingshot${n > 1 ? 's' : ''}`, test: (r) => (r.stats.slingshots || 0) >= n }),
-  items: (n) => ({ id: 'items' + n, text: `Use ${n} items`, test: (r) => r.stats.itemsUsed >= n }),
-  par: (sec) => ({ id: 'par' + sec, text: `Finish under ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`, test: (r) => r.finished && r.time > 0 && r.time <= sec }),
-  jumps: (n) => ({ id: 'jumps' + n, text: `Jump ${n} times`, test: (r) => r.stats.jumps >= n }),
+  place: (n) => ({ k: 'place', n, id: 'place' + n, text: n === 1 ? 'Win the race' : `Finish top ${n}`, test: (r) => r.finished && r.place <= n, live: (s) => s.place }),
+  flips: (n) => ({ k: 'cnt', st: 'flips', n, id: 'flips' + n, text: `Land ${n} flip${n > 1 ? 's' : ''}`, test: (r) => r.stats.flips >= n }),
+  clean: (n = 0) => ({ k: 'cap', n, id: 'clean' + n, text: n ? `Hit walls or karts ≤ ${n} times` : 'No collisions', test: (r) => r.finished && r.stats.hits + r.stats.wallHits <= n }),
+  drifts: (n) => ({ k: 'cnt', st: 'driftBoosts', n, id: 'drifts' + n, text: `${n} drift boosts`, test: (r) => r.stats.driftBoosts >= n }),
+  shifts: (n) => ({ k: 'cnt', st: 'perfectShifts', n, id: 'shifts' + n, text: `${n} perfect shifts`, test: (r) => r.stats.perfectShifts >= n }),
+  slings: (n) => ({ k: 'cnt', st: 'slingshots', n, id: 'slings' + n, text: `${n} slingshot${n > 1 ? 's' : ''}`, test: (r) => (r.stats.slingshots || 0) >= n }),
+  items: (n) => ({ k: 'cnt', st: 'itemsUsed', n, id: 'items' + n, text: `Use ${n} items`, test: (r) => r.stats.itemsUsed >= n }),
+  par: (sec) => ({ k: 'par', n: sec, id: 'par' + sec, text: `Finish under ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`, test: (r) => r.finished && r.time > 0 && r.time <= sec }),
+  jumps: (n) => ({ k: 'cnt', st: 'jumps', n, id: 'jumps' + n, text: `Jump ${n} times`, test: (r) => r.stats.jumps >= n }),
 };
 const O = OBJ;
 
@@ -38,12 +38,12 @@ export const EVENTS = [
   E('pro', 'p5', 'Sudden Cull', 'elim', 'cove~m', { diff: 'standard' }, [O.place(4), O.place(2), O.place(1)]),
   // Elite
   E('elite', 'e1', 'Mirror Mirror', 'race', 'neon~m', { diff: 'hard' }, [O.place(3), O.drifts(10), O.slings(3)]),
-  E('elite', 'e2', 'Storm Front', 'race', 'cove', { diff: 'hard', weather: 'storm' }, [O.place(3), O.clean(3), O.flips(2)]),
-  E('elite', 'e3', 'Perfect Shift', 'race', 'apex', { diff: 'hard', laps: 5 }, [O.place(2), O.shifts(4), O.clean(8)]),
+  E('elite', 'e2', 'Storm Front', 'race', 'cove', { diff: 'hard', weather: 'storm', tod: 'dusk' }, [O.place(3), O.clean(3), O.flips(2)]),
+  E('elite', 'e3', 'Perfect Shift', 'race', 'apex', { diff: 'hard', laps: 5, tod: 'night' }, [O.place(2), O.shifts(4), O.clean(8)]),
   E('elite', 'e4', 'Snow Cull', 'elim', 'frost~m', { diff: 'hard', weather: 'snow' }, [O.place(3), O.place(2), O.place(1)]),
   E('elite', 'e5', 'Three Is a Crowd', 'team', 'redwood~m', { diff: 'hard', team: '3v3' }, [O.place(3), O.slings(3), O.drifts(8)]),
   // Legend
-  E('legend', 'l1', 'Fog of War', 'race', 'redwood', { diff: 'insane', weather: 'fog', laps: 3 }, [O.place(2), O.clean(2), O.slings(4)]),
+  E('legend', 'l1', 'Fog of War', 'race', 'redwood', { diff: 'insane', weather: 'fog', laps: 3, tod: 'dusk' }, [O.place(2), O.clean(2), O.slings(4)]),
   E('legend', 'l2', 'Desert Gauntlet', 'elim', 'dune', { diff: 'insane' }, [O.place(3), O.place(2), O.place(1)]),
   E('legend', 'l3', 'Neon Grand Finale', 'race', 'neon', { diff: 'insane', laps: 5 }, [O.place(1), O.flips(3), O.clean(4)]),
   E('legend', 'l4', 'Ice Cold', 'race', 'frost~m', { diff: 'insane', weather: 'snow' }, [O.place(1), O.drifts(12), O.slings(5)]),
@@ -81,4 +81,16 @@ export function applyResult(career, ev, passed) {
     if (nxt && TIER_UNLOCK[nxt.id]) unlocked.push(TIER_UNLOCK[nxt.id]);
   }
   return { career: c, newStars, coins, tierCleared, unlocked, stars: after };
+}
+
+// Live state of each objective during the race: 'ok' | 'fail' | 'pend'
+export function liveStates(ev, snap) {
+  const p = snap.player, st = p.stats || {};
+  return ev.objs.map((o) => {
+    if (o.k === 'cnt') return (st[o.st] || 0) >= o.n ? 'ok' : 'pend';
+    if (o.k === 'cap') return st.hits + st.wallHits > o.n ? 'fail' : 'pend';
+    if (o.k === 'par') return snap.time > o.n ? 'fail' : 'pend';
+    if (o.k === 'place') return p.out && snap.rank > o.n ? 'fail' : 'pend';
+    return 'pend';
+  });
 }

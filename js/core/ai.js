@@ -113,7 +113,8 @@ export function aiInput(k, race, dt) {
         break;
       }
       case 'seeker': use = race.karts.some((o) => o !== k && o.prog > k.prog && o.prog - k.prog < 140); break;
-      case 'shield': use = rnd() < 0.02; break;
+      case 'shield': case 'ghost': use = rnd() < 0.02; break;
+      case 'pulse': use = race.karts.filter((o) => o !== k && Math.hypot(o.x - k.x, o.z - k.z) < 26).length >= 2; break;
     }
     if (use) { item = true; ai.itemT = 0.5 + rnd() * 1.2 * (1.3 - sk); } else ai.itemT = 0.35;
   }

@@ -29,6 +29,9 @@ export const ITEM_INFO = {
   mine: { name: 'Proximity Mine', color: '#ff4f4f' },
   seeker: { name: 'Seeker Pod', color: '#2ee6c8' },
   shield: { name: 'Aegis Shield', color: '#4da3ff' },
+  pulse: { name: 'EMP Pulse', color: '#7df9ff' },
+  ghost: { name: 'Phase Cloak', color: '#c9a8ff' },
+  spring: { name: 'Launch Spring', color: '#7dff7d' },
 };
 
 export class Kart {
@@ -64,7 +67,7 @@ export class Kart {
     this.finished = false; this.finishTime = null; this.rank = slot + 1;
     this.driftState = 0; this.driftDir = 0; this.driftCharge = 0; this.driftTier = 0; this.hopT = 0;
     this.boostT = 0; this.boostPow = 0;
-    this.spinT = 0; this.spinAng = 0; this.invulnT = 0; this.shieldT = 0;
+    this.spinT = 0; this.spinAng = 0; this.invulnT = 0; this.shieldT = 0; this.ghostT = 0; this.slowT = 0;
     this.item = null; this.itemCount = 0; this.rollT = 0; this.itemCd = 0;
     this.stuckT = 0; this.wrongT = 0;
     this.surface = 'road'; this.zone = null;
@@ -250,7 +253,7 @@ export class Race {
 
     // timers
     k.boostT = Math.max(0, k.boostT - dt); if (k.boostT === 0) k.boostPow = 0;
-    k.invulnT = Math.max(0, k.invulnT - dt);
+    k.invulnT = Math.max(0, k.invulnT - dt); k.ghostT = Math.max(0, k.ghostT - dt); k.slowT = Math.max(0, k.slowT - dt);
     k.shieldT = Math.max(0, k.shieldT - dt);
     k.itemCd = Math.max(0, k.itemCd - dt);
     k.bumpT = Math.max(0, k.bumpT - dt);
@@ -519,6 +522,9 @@ export class Race {
       mine: 5 + 16 * (1 - f),
       seeker: k.rank === 1 ? 0 : 6 + 24 * f,
       shield: 8 + 18 * (1 - f),
+      pulse: k.rank === 1 ? 0 : 5 + 15 * f,
+      ghost: 5 + 11 * (1 - f),
+      spring: k.isPlayer ? 7 : 0,
     };
     let sum = 0;
     for (const key in w) sum += w[key];
@@ -557,6 +563,18 @@ export class Race {
         this.projectiles.push({ id: this.nextId++, type: 'seeker', idxF: k.lastF + 2, lane: k.off, speed: 80, target: ahead ? ahead.id : null, age: 0, owner: k.id, x: k.x, z: k.z, h: k.h });
         k.item = null; break;
       }
+      case 'pulse': {
+        this.emit('pulse', { id: k.id, x: k.x, z: k.z });
+        for (const o of this.karts) {
+          if (o === k || o.out || o.finished || Math.hypot(o.x - k.x, o.z - k.z) > 32 || o.shieldT > 0 || o.ghostT > 0) continue;
+          o.speed *= 0.6; o.vx *= 0.6; o.vz *= 0.6; o.boostT = 0; o.boostPow = 0; this.endDriftSilently(o); o.slowT = 1.2;
+        }
+        k.item = null; break;
+      }
+      case 'ghost': k.ghostT = 5; k.invulnT = Math.max(k.invulnT, 5); this.emit('shield', { id: k.id }); k.item = null; break;
+      case 'spring':
+        if (!k.air) { k.air = true; k.vy = JUMP.vy * 1.35; k.y = 0.02; k.airT = 0; k.flipP = 0; k.flipR = 0; k.stats.jumps++; }
+        this.boost(k, 0.6, 0.25); k.item = null; break;
       case 'shield': k.shieldT = 8; this.emit('shield', { id: k.id }); k.item = null; break;
     }
     this.emit('item-use', { id: k.id, item: usedItem });
@@ -647,7 +665,7 @@ export class Race {
     for (let i = 0; i < ks.length; i++) {
       for (let j = i + 1; j < ks.length; j++) {
         const a = ks[i], b = ks[j];
-        if (a.out || b.out || Math.abs(a.y - b.y) > 1.3) continue;
+        if (a.out || b.out || a.ghostT > 0 || b.ghostT > 0 || Math.abs(a.y - b.y) > 1.3) continue;
         const dx = b.x - a.x, dz = b.z - a.z;
         const min = a.P.radius + b.P.radius;
         const d2 = dx * dx + dz * dz;

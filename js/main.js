@@ -9,7 +9,7 @@ import { Coach, $, $$ } from './ui/helpers.js';
 import { screens } from './ui/screens.js';
 import { screens2 } from './ui/screens2.js';
 import { screens3 } from './ui/screens3.js';
-import { evaluate, applyResult, totalStars, EVENT_BY_ID } from './core/career.js';
+import { evaluate, applyResult, liveStates, totalStars, EVENT_BY_ID } from './core/career.js';
 import { updateLife, checkAchievements } from './core/achievements.js';
 import { settleRace } from './core/economy.js';
 import { ownedLook, defaultLook, FLAMES, GLOWS } from './core/customize.js';
@@ -116,7 +116,7 @@ class App {
       this.applyControls(); this.input.refreshOnscreen(); const touch = this.input.onscreen; document.body.classList.toggle('touchmode', touch); $('#touch').hidden = !touch; $('#touch').dataset.scheme = this.input.scheme; $('#touch').classList.toggle('manual', !!store.profile.settings.manual);
       const full = {
         ...cfg,
-        onFrame: (snap) => this.hud.update(snap, cfg.hud || {}),
+        onFrame: (snap) => { this.hud.update(snap, cfg.hud || {}); if (cfg.liveObjs) cfg.liveObjs(snap); },
         onEvent: (e, race) => { this.hudEvent(e, race); cfg.onEvent?.(e, race); },
         onFinish: (results, race) => {
           if (!this.raceCtl || this.raceCtl.cfg !== cfg) return;
@@ -229,7 +229,7 @@ class App {
     const o = { ...opts };
     this.lastRun = () => this.runElim(o);
     const entries = this.buildField(this.fieldFor(o.difficulty), (Math.random() * 1e6) | 0);
-    const res = await this.playRace({ trackId: o.track, laps: 999, items: o.items, rubber: 0.5, entries, raceMode: 'elim', weather: o.weather });
+    const res = await this.playRace({ trackId: o.track, laps: 999, items: o.items, rubber: 0.5, entries, raceMode: 'elim', weather: o.weather, tod: o.tod });
     if (!res) return;
     const { summary, delta } = this.finishRace(res, { mode: 'elim', difficulty: o.difficulty });
     this.screenResults({ ...res, summary, delta });
@@ -238,7 +238,7 @@ class App {
   async runCareerEvent(id) {
     const ev = EVENT_BY_ID[id]; if (!ev) return;
     this.lastRun = () => this.runCareerEvent(id);
-    const seed = (Math.random() * 1e6) | 0, base = { trackId: ev.track, laps: ev.laps, items: ev.items, rubber: 0.5, weather: ev.weather, seed, hud: {}, onReady: () => this.hud.setObjectives(ev.objs.map((o) => ({ text: o.text, state: 'pend' }))) };
+    const seed = (Math.random() * 1e6) | 0, base = { trackId: ev.track, laps: ev.laps, items: ev.items, rubber: 0.5, weather: ev.weather, tod: ev.tod, seed, hud: {}, liveObjs: (snap) => { if (snap.state !== 'racing') return; const st = liveStates(ev, snap).join(); if (st === this._objKey) return; this._objKey = st; const ls = st.split(','); this.hud.setObjectives(ev.objs.map((o, i) => ({ text: o.text, state: ls[i] }))); }, onReady: () => { this._objKey = null; this.hud.setObjectives(ev.objs.map((o) => ({ text: o.text, state: 'pend' }))); } };
     let entries, cfg, mode, team = false;
     if (ev.kind === 'time') { entries = [this.makeEntry(true, 0)]; cfg = { ...base, items: false, rubber: 0, entries, raceMode: 'time' }; mode = 'time'; }
     else if (ev.kind === 'team') { const size = { '1v1': 1, '2v2': 2, '3v3': 3 }[ev.team] || 2; entries = this.buildTeamField(size, ev.diff, seed); cfg = { ...base, entries, raceMode: 'race', teams: true }; mode = 'team'; team = true; }
@@ -254,7 +254,7 @@ class App {
     const o = { ...opts };
     this.lastRun = () => this.runQuick(o);
     const entries = this.buildField(this.fieldFor(o.difficulty), (Math.random() * 1e6) | 0);
-    const res = await this.playRace({ trackId: o.track, laps: o.laps, items: o.items, rubber: 0.5, entries, raceMode: 'race', weather: o.weather });
+    const res = await this.playRace({ trackId: o.track, laps: o.laps, items: o.items, rubber: 0.5, entries, raceMode: 'race', weather: o.weather, tod: o.tod });
     if (!res) return;
     const { summary, delta } = this.finishRace(res, { mode: 'quick', difficulty: o.difficulty });
     this.screenResults({ ...res, summary, delta });
@@ -273,7 +273,7 @@ class App {
     const o = { ...opts }, size = { '1v1': 1, '2v2': 2, '3v3': 3 }[o.team] || 2;
     this.lastRun = () => this.runTeam(o);
     const seed = (Math.random() * 1e6) | 0, entries = this.buildTeamField(size, o.difficulty, seed);
-    const res = await this.playRace({ trackId: o.track, laps: o.laps, items: o.items, rubber: 0.5, entries, raceMode: 'race', weather: o.weather, seed, teams: true });
+    const res = await this.playRace({ trackId: o.track, laps: o.laps, items: o.items, rubber: 0.5, entries, raceMode: 'race', weather: o.weather, tod: o.tod, seed, teams: true });
     if (!res) return;
     const { summary, delta } = this.finishRace(res, { mode: 'team', difficulty: o.difficulty, team: true });
     this.screenResults({ ...res, summary, delta: null });
@@ -298,7 +298,7 @@ class App {
   async runTimeTrial(opts) {
     const o = { ...opts };
     this.lastRun = () => this.runTimeTrial(o);
-    const res = await this.playRace({ trackId: o.track, laps: o.laps, items: false, rubber: 0, entries: [this.makeEntry(true, 0)], raceMode: 'time', weather: o.weather });
+    const res = await this.playRace({ trackId: o.track, laps: o.laps, items: false, rubber: 0, entries: [this.makeEntry(true, 0)], raceMode: 'time', weather: o.weather, tod: o.tod });
     if (!res) return;
     const { summary } = this.finishRace(res, { mode: 'time', difficulty: 'none' });
     this.screenResults({ ...res, summary, delta: null });
