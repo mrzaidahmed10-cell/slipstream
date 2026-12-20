@@ -29,3 +29,9 @@ node tools/test-api.mjs     # API tests
 ```
 
 Real-time multiplayer later will need Workers + Durable Objects.
+
+## v7 — Circuit, Elimination, Slipstream
+- **Career · The Circuit**: 18 events in four tiers (Rookie → Legend), 3 star objectives each (place, flips, drift boosts, slingshots, clean racing, par times). Stars unlock tiers; tier clears pay coins and unlock free cars.
+- **Elimination**: last place is knocked out every 17 s; last one standing wins.
+- **Slipstream**: tuck behind a rival to charge the draft bar, then slingshot past.
+- **Mirror layouts** for every track (Setup → Layout), and **24 Achievements** with coin rewards.

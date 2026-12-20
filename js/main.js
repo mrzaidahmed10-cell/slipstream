@@ -8,6 +8,9 @@ import { HUD } from './ui/hud.js';
 import { Coach, $, $$ } from './ui/helpers.js';
 import { screens } from './ui/screens.js';
 import { screens2 } from './ui/screens2.js';
+import { screens3 } from './ui/screens3.js';
+import { evaluate, applyResult, totalStars, EVENT_BY_ID } from './core/career.js';
+import { updateLife, checkAchievements } from './core/achievements.js';
 import { settleRace } from './core/economy.js';
 import { ownedLook, defaultLook, FLAMES, GLOWS } from './core/customize.js';
 import { logoMark } from './ui/icons.js';
@@ -109,7 +112,7 @@ class App {
       this.cleanupRace(false);
       this.raceCtl = { cfg, resolve }; this.finishedUi = false; this.paused = false;
       this.root.innerHTML = ''; this.setBack(null);
-      this.hud.setTrack(cfg.trackId); this.hud.show(true);
+      this.hud.setTrack(cfg.trackId); this.hud.setObjectives(null); this.hud.show(true);
       this.applyControls(); this.input.refreshOnscreen(); const touch = this.input.onscreen; document.body.classList.toggle('touchmode', touch); $('#touch').hidden = !touch; $('#touch').dataset.scheme = this.input.scheme; $('#touch').classList.toggle('manual', !!store.profile.settings.manual);
       const full = {
         ...cfg,
@@ -145,6 +148,8 @@ class App {
     else if (e.type === 'lap' && mine && race.mode !== 'tutorial') { const n = me.lapsDone + 1; if (n === race.laps) h.message('FINAL LAP', 'gold', 1800); else if (n > 1 && n < race.laps) h.message('LAP ' + n, '', 1200); }
     else if (e.type === 'finish' && mine && race.mode !== 'tutorial') h.message('FINISH!', 'gold', 3000);
     else if (e.type === 'hit' && mine) h.message('OUCH!', 'bad', 900);
+    else if (e.type === 'elim') h.message(mine ? 'ELIMINATED' : (race.kartById(e.id)?.name || 'Racer') + ' OUT', mine ? 'bad' : 'gold', 1400);
+    else if (e.type === 'slingshot' && mine) h.message('SLINGSHOT!', 'good', 800);
     else if (e.type === 'flip' && mine) h.message(e.flips > 1 ? e.flips + '× FLIP!' : 'FLIP BOOST!', 'gold', 1200);
     else if (e.type === 'perfect-shift' && mine) h.message('PERFECT SHIFT', 'good', 800);
     else if (e.type === 'crash-land' && mine) h.message('BAD LANDING', 'bad', 1000);
@@ -182,22 +187,67 @@ class App {
     return fieldSkills(center, 7, 0.06);
   }
   // Common post-race bookkeeping → { summary, delta }
-  finishRace(res, { mode, difficulty, team = null }) {
+  finishRace(res, { mode, difficulty, team = null, ev = null }) {
     const me = res.results.find((r) => r.isPlayer), p = store.profile;
     let ratingAfter = null, delta = null;
     if (mode !== 'time' && mode !== 'team' && difficulty === 'auto' && res.results.length > 1) { ratingAfter = updateRating(p.rating, me.place, res.results.length, p.racesPlayed); delta = ratingAfter - p.rating; }
     const summary = store.recordRace({ trackId: res.cfg.trackId, results: res.results, laps: res.cfg.laps, mode, ratingAfter });
     if (store.signedIn && summary) {
-      if (summary.newLap) api.score({ track: res.cfg.trackId, mode: 'lap', time: summary.bestLap, vehicle: p.vehicle });
-      if (summary.newRace) api.score({ track: res.cfg.trackId, mode: 'race', laps: res.cfg.laps, time: me.time, vehicle: p.vehicle });
+      const mir = String(res.cfg.trackId).endsWith('~m');
+      if (summary.newLap && !mir && mode !== 'elim') api.score({ track: res.cfg.trackId, mode: 'lap', time: summary.bestLap, vehicle: p.vehicle });
+      if (summary.newRace && !mir) api.score({ track: res.cfg.trackId, mode: 'race', laps: res.cfg.laps, time: me.time, vehicle: p.vehicle });
     }
     if (summary) {
       // team scoring: every place is worth (racers - place + 1) points
       if (team) { const n = res.results.length, pts = [0, 0]; for (const r of res.results) if (r.team === 0 || r.team === 1) pts[r.team] += n - r.place + 1; summary.team = { pts, won: pts[0] > pts[1], tie: pts[0] === pts[1] }; }
       const reward = settleRace(store.profile, { trackId: res.cfg.trackId, place: me.place, total: res.results.length, mode: mode === 'time' ? 'time' : 'race', weather: res.cfg.weatherKind, stats: { ...me.stats, collisions: me.stats.hits }, bestLapImproved: summary.newLap, teamWon: !!summary.team?.won, difficulty, laps: res.cfg.laps, finished: !me.estimated, isTeam: !!team });
       store.update(reward.patch); summary.reward = reward;
+      this.progressMeta(res, me, summary, { mode, ev });
     }
     return { summary, delta };
+  }
+
+  // Career stars, lifetime counters and achievements after a race. Mutates summary (.career, .ach).
+  progressMeta(res, me, summary, { mode, ev }) {
+    let p = store.profile; const patch = {}; let coins = 0;
+    const rr = { mode, place: me.place, total: res.results.length, finished: !me.estimated, hits: me.stats.hits, wallHits: me.stats.wallHits, weather: res.cfg.weatherKind, trackId: res.cfg.trackId, stats: me.stats, teamWon: !!summary.team?.won };
+    const life = updateLife(p.life, rr); patch.life = life;
+    let career = p.career;
+    if (ev) {
+      const passed = evaluate(ev, me), ar = applyResult(p.career, ev, passed);
+      career = ar.career; patch.career = career; coins += ar.coins;
+      if (ar.unlocked.length) patch.owned = [...new Set([...(p.owned || []), ...ar.unlocked])];
+      summary.career = { ev, passed, ...ar };
+    }
+    const ac = checkAchievements(p.ach, life, rr, totalStars(career), (p.lifetimeCoins || 0) + coins);
+    patch.ach = ac.ach; coins += ac.coins; summary.ach = ac.earned;
+    if (coins) { patch.coins = Math.min(9999999, (p.coins || 0) + coins); patch.lifetimeCoins = (p.lifetimeCoins || 0) + coins; }
+    store.update(patch);
+  }
+
+  async runElim(opts) {
+    const o = { ...opts };
+    this.lastRun = () => this.runElim(o);
+    const entries = this.buildField(this.fieldFor(o.difficulty), (Math.random() * 1e6) | 0);
+    const res = await this.playRace({ trackId: o.track, laps: 999, items: o.items, rubber: 0.5, entries, raceMode: 'elim', weather: o.weather });
+    if (!res) return;
+    const { summary, delta } = this.finishRace(res, { mode: 'elim', difficulty: o.difficulty });
+    this.screenResults({ ...res, summary, delta });
+  }
+  // One career event, whatever its kind.
+  async runCareerEvent(id) {
+    const ev = EVENT_BY_ID[id]; if (!ev) return;
+    this.lastRun = () => this.runCareerEvent(id);
+    const seed = (Math.random() * 1e6) | 0, base = { trackId: ev.track, laps: ev.laps, items: ev.items, rubber: 0.5, weather: ev.weather, seed, hud: {}, onReady: () => this.hud.setObjectives(ev.objs.map((o) => ({ text: o.text, state: 'pend' }))) };
+    let entries, cfg, mode, team = false;
+    if (ev.kind === 'time') { entries = [this.makeEntry(true, 0)]; cfg = { ...base, items: false, rubber: 0, entries, raceMode: 'time' }; mode = 'time'; }
+    else if (ev.kind === 'team') { const size = { '1v1': 1, '2v2': 2, '3v3': 3 }[ev.team] || 2; entries = this.buildTeamField(size, ev.diff, seed); cfg = { ...base, entries, raceMode: 'race', teams: true }; mode = 'team'; team = true; }
+    else if (ev.kind === 'elim') { entries = this.buildField(this.fieldFor(ev.diff), seed); cfg = { ...base, laps: 999, entries, raceMode: 'elim' }; mode = 'elim'; }
+    else { entries = this.buildField(this.fieldFor(ev.diff), seed); cfg = { ...base, entries, raceMode: 'race' }; mode = 'career'; }
+    const res = await this.playRace(cfg);
+    if (!res) return;
+    const { summary, delta } = this.finishRace(res, { mode, difficulty: ev.diff, team, ev });
+    this.screenResults({ ...res, summary, delta: null, careerEv: ev });
   }
 
   async runQuick(opts) {
@@ -271,7 +321,7 @@ class App {
     this.screenCupResults(cup);
   }
 }
-Object.assign(App.prototype, screens, screens2);
+Object.assign(App.prototype, screens, screens2, screens3);
 
 async function boot() {
   const boot = $('#boot'); $('.boot-logo', boot).innerHTML = logoMark;

@@ -124,6 +124,13 @@ r = await call('POST', '/api/signup', { username: 'poor', password: 'secret1' })
   r = await P('/api/party', { track: 'apex', mode: 'ffa', pid: 'ignored1' }, rt); ok('account party uses account name', r.status === 200 && r.body.party.players[0].name === 'rich', JSON.stringify(r.body));
   r = await P('/api/party', { track: 'apex' }); ok('party without pid/token 400', r.status === 400);
 }
+{ // career / achievements persistence + sanitising
+  const tk = (await call('POST', '/api/login', { username: 'zaid', password: 'secret1' }, null, '4.4.4.4')).body.token;
+  r = await call('PUT', '/api/me', { profile: { career: { stars: { r1: 3, p1: 99, '<x>': 2 }, done: { rookie: true } }, ach: { first: 1, 'b<ad': 1 }, life: { races: 5, wins: -3, evil: 9 } } }, tk);
+  r = await call('GET', '/api/me', null, tk); const pr = r.body.profile || {};
+  ok('career stars clamped', pr.career?.stars?.r1 === 3 && pr.career.stars.p1 === 3 && !('<x>' in pr.career.stars) && pr.career.done.rookie === 1, JSON.stringify(pr.career));
+  ok('achievements + life sanitised', pr.ach?.first === 1 && !('b<ad' in pr.ach) && pr.life?.races === 5 && pr.life.wins === 0 && !('evil' in pr.life), JSON.stringify([pr.ach, pr.life]));
+}
 let limited = false; for (let i = 0; i < 15; i++) { const x = await call('POST', '/api/login', { username: 'zaid', password: 'bad' + i }, null, '9.9.9.9'); if (x.status === 429) limited = true; }
 ok('auth rate limit', limited);
 console.log(fails ? `\n${fails} FAILED` : '\nall API tests passed'); process.exit(fails ? 1 : 0);

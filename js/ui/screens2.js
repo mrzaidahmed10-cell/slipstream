@@ -8,6 +8,7 @@ import { RACE_TRACKS } from '../core/tracks.js';
 import { classFor } from '../core/skill.js';
 import { rollQuests, claimQuest, levelFromXp, dailyBonus, localDay } from '../core/economy.js';
 import { trackThumb } from './thumbs.js';
+import { totalStars, maxStars } from '../core/career.js';
 
 const I = (d) => `<svg viewBox="0 0 48 48" aria-hidden="true">${d}</svg>`;
 const ST = 'fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"';
@@ -45,18 +46,21 @@ export const screens2 = {
       </header>
       <main class="m-grid">
         ${tile('quick', ICON.flag, 'Quick Race', 'Pick a track · 8 racers · adaptive rivals', 'hero')}
+        ${tile('career', ICON.trophy, 'Career', `The Circuit · ★ ${totalStars(p.career)}/${maxStars()}`, 'c8')}
+        ${tile('elim', ICON.flag, 'Elimination', 'Last place is out every 17 s', 'c9')}
         ${tile('team', ICON2.team, 'Team Battle', '1v1 · 2v2 · 3v3 — team points decide', 'c1')}
         ${tile('party', ICON2.party, 'Party Race', 'Share a code, race the same grid with friends', 'c2')}
         ${tile('gp', ICON.trophy, 'Grand Prix', 'Three-race cups', 'c3')}
         ${tile('time', ICON.clock, 'Time Trial', 'You vs the clock', 'c4')}
         ${tile('garage', ICON2.shop, 'Garage & Shop', 'Buy cars · paint · liveries', 'c5')}
         ${tile('quests', ICON2.quest, 'Daily Challenges', claimable ? `${claimable} reward${claimable > 1 ? 's' : ''} ready!` : 'Earn coins every day', 'c6' + (claimable ? ' ping' : ''))}
+        ${tile('ach', ICON.trophy, 'Achievements', `${Object.keys(p.ach || {}).length} earned`, 'c10')}
         ${tile('records', ICON.board, 'Records', 'Leaderboards & bests', 'c7')}
       </main>
       <footer class="m-foot"><button class="btn sm ghost" data-act="help">${ICON.help} How to play</button><button class="btn sm ghost" data-act="settings">${ICON.gear} Settings</button><span class="grow"></span>${store.signedIn ? '<button class="btn sm ghost" data-act="logout">Sign out</button>' : '<button class="btn sm ghost" data-act="signup">Create account to save online</button>'}</footer>
     </div>`);
     this.audio.startMusicOnce('menu');
-    this.bind(el, { quick: () => this.screenSetup('quick'), team: () => this.screenSetup('team'), party: () => this.screenParty(), gp: () => this.screenSetup('gp'), time: () => this.screenSetup('time'), garage: () => this.screenGarage(), quests: () => this.screenQuests(), records: () => this.screenRecords(), help: () => this.screenHelp(), settings: () => this.screenSettings(),
+    this.bind(el, { career: () => this.screenCareer(), elim: () => this.screenSetup('elim'), ach: () => this.screenAchievements(), quick: () => this.screenSetup('quick'), team: () => this.screenSetup('team'), party: () => this.screenParty(), gp: () => this.screenSetup('gp'), time: () => this.screenSetup('time'), garage: () => this.screenGarage(), quests: () => this.screenQuests(), records: () => this.screenRecords(), help: () => this.screenHelp(), settings: () => this.screenSettings(),
       logout: async () => { await store.logout(); this.screenTitle(); }, signup: () => this.screenTitle() });
     $('.tile.hero', el)?.focus();
   },

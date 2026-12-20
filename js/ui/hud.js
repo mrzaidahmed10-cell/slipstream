@@ -39,6 +39,7 @@ export class HUD {
         <div class="standings" id="h-stand"></div></div>
       <div class="hud-top-mid"><div class="pill lap"><small>LAP</small><b id="h-lap">1</b><i id="h-laps">/3</i></div>
         <div class="pill time"><b id="h-time">0:00.00</b><small id="h-best"></small></div><div class="pill weather" id="h-wx"></div></div>
+      <div class="hud-elim" id="h-elim"></div><div class="hud-draft" id="h-draft"><i></i><span>SLIPSTREAM</span></div><div class="hud-obj" id="h-obj"></div>
       <div class="hud-top-right"><canvas id="h-mini" width="260" height="260"></canvas><div class="teamscore" id="h-team"></div></div>
       <div class="hud-item" id="h-item"><div class="item-tag">ITEM</div><div class="item-ring"><div class="item-ic" id="h-item-ic"></div><div class="item-ct" id="h-item-ct"></div></div><div class="item-name" id="h-item-name"></div><div class="item-key"><kbd>E</kbd></div></div>
       <div class="hud-center"><div class="count" id="h-count"></div><div class="msg" id="h-msg"></div><div class="wrong" id="h-wrong">WRONG WAY</div></div>
@@ -53,7 +54,7 @@ export class HUD {
         <div class="drift-meter" id="h-drift"><i></i><u></u><u></u></div>
       </div>
       <div class="speedlines" id="h-lines"></div><div class="vignette" id="h-vig"></div>`;
-    for (const id of ['h-pos', 'h-pos-s', 'h-total', 'h-stand', 'h-lap', 'h-laps', 'h-time', 'h-best', 'h-mini', 'h-item', 'h-item-ic', 'h-item-ct', 'h-item-name', 'h-count', 'h-msg', 'h-wrong', 'h-spd', 'h-gear', 'h-rpm', 'h-rpm', 'g-rpm', 'g-nit', 'h-drift', 'h-surf', 'h-lines', 'h-vig', 'h-wx', 'h-team', 'h-gauge', 'h-jump', 'h-mode', 'h-sl'].filter((x) => x !== 'g-rpm' && x !== 'g-nit')) this.el[id] = $('#' + id, root);
+    for (const id of ['h-pos', 'h-pos-s', 'h-total', 'h-stand', 'h-lap', 'h-laps', 'h-time', 'h-best', 'h-mini', 'h-item', 'h-item-ic', 'h-item-ct', 'h-item-name', 'h-count', 'h-msg', 'h-wrong', 'h-spd', 'h-gear', 'h-rpm', 'h-rpm', 'g-rpm', 'g-nit', 'h-drift', 'h-surf', 'h-lines', 'h-vig', 'h-wx', 'h-team', 'h-gauge', 'h-jump', 'h-mode', 'h-sl', 'h-elim', 'h-draft', 'h-obj'].filter((x) => x !== 'g-rpm' && x !== 'g-nit')) this.el[id] = $('#' + id, root);
     this.el.rpmArc = $('#g-rpm', root); this.el.nitArc = $('#g-nit', root);
     this.mini = this.el['h-mini'].getContext('2d');
     this.last = {}; this.rpmS = 0;
@@ -69,6 +70,14 @@ export class HUD {
     const th = Math.round(t.N / 3); this.sectors = [mk(0, th), mk(th, 2 * th), mk(2 * th, t.N)];
     this.last = {};
   }
+  /** career objectives: [{ text, state: 'ok' | 'fail' | 'pend' }] */
+  setObjectives(list) {
+    const key = list ? JSON.stringify(list) : '';
+    if (key === this._objKey) return; this._objKey = key;
+    const el = this.el['h-obj']; if (!el) return;
+    el.className = 'hud-obj' + (list && list.length ? ' on' : '');
+    el.innerHTML = (list || []).map((o) => `<div class="ob ${o.state}"><i>${o.state === 'ok' ? '✓' : o.state === 'fail' ? '✕' : '○'}</i><span>${o.text}</span></div>`).join('');
+  }
   show(v) { this.root.classList.toggle('on', v); }
   set(k, v, fn) { if (this.last[k] !== v) { this.last[k] = v; fn(v); } }
 
@@ -82,6 +91,12 @@ export class HUD {
     set('pos', s.rank, (v) => { E['h-pos'].textContent = v; E['h-pos-s'].textContent = ordinal(v).replace(/\d+/, ''); });
     set('total', s.total, (v) => (E['h-total'].textContent = '/ ' + v));
     E['h-pos'].parentElement.style.display = opts.hidePos ? 'none' : '';
+    if (s.elim) {
+      const secs = Math.ceil(s.elim.in), el = E['h-elim'];
+      el.className = 'hud-elim on' + (s.elim.in < 5 ? ' warn' : '') + (s.elim.out ? ' out' : '');
+      el.innerHTML = s.elim.out ? '<b>ELIMINATED</b>' : `<small>ELIMINATION</small><b>${s.elim.left} LEFT</b><span>${s.elim.left > 1 ? 'Last place out in ' + secs + 's' : 'Winner!'}</span>`;
+    } else if (E['h-elim'].className) E['h-elim'].className = 'hud-elim';
+    { const d = s.draft || 0, dr = E['h-draft']; dr.style.setProperty('--p', d.toFixed(2)); dr.className = 'hud-draft' + (d > 0.05 ? ' on' : '') + (d >= 0.99 ? ' full' : ''); }
     set('lap', s.lap, (v) => (E['h-lap'].textContent = v));
     set('laps', s.laps, (v) => (E['h-laps'].textContent = v >= 90 ? '' : '/' + v));
     const t = Math.max(0, s.time);

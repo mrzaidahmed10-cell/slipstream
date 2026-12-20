@@ -9,6 +9,7 @@ export const defaultProfile = () => ({
   rating: 0.4, racesPlayed: 0, onboarded: false, tutorialDone: false, placementDone: false, difficulty: 'auto',
   bests: {}, cups: {}, stats: { wins: 0, podiums: 0, driftBoosts: 0, hits: 0, distance: 0 }, settings: { ...DEFAULT_SETTINGS },
   coins: 500, owned: ['comet', 'pip'], ownedPaints: [], ownedParts: [], look: null, quests: { day: '', list: [] }, questStreak: 0, lastQuestDay: '', lifetimeCoins: 0, level: 1, xp: 0,
+  career: { stars: {}, done: {} }, ach: {}, life: {},
 });
 
 function merge(base, p) {
@@ -20,6 +21,8 @@ function merge(base, p) {
   out.ownedParts = Array.isArray(out.ownedParts) ? out.ownedParts.slice() : [];
   out.look = cleanLook(out.look);
   out.quests = out.quests && Array.isArray(out.quests.list) ? out.quests : { day: '', list: [] };
+  out.career = { stars: { ...(out.career && out.career.stars) }, done: { ...(out.career && out.career.done) } };
+  out.ach = { ...(out.ach || {}) }; out.life = { ...(out.life || {}) };
   out.coins = clamp(Number.isFinite(+out.coins) ? +out.coins : base.coins, 0, 9999999);
   out.rating = clamp(+out.rating || 0.4, 0, 1);
   return out;

@@ -74,16 +74,17 @@ export class Kart {
     this.throttleEdgeAt = null;
     this.wallHit = 0;
     this.bumpT = 0;
-    this.y = 0; this.vy = 0; this.air = false; this.airT = 0; this.jumpCd = 0; this.flipP = 0; this.flipR = 0; this.landT = 0; this.limiter = false;
-    this.stats = { flips: 0, jumps: 0, perfectShifts: 0, hits: 0, driftBoosts: 0, wallHits: 0, itemsUsed: 0, offroad: 0 };
+    this.out = false; this.outAt = 0; this.draft = 0; this.draftArmed = false; this.y = 0; this.vy = 0; this.air = false; this.airT = 0; this.jumpCd = 0; this.flipP = 0; this.flipR = 0; this.landT = 0; this.limiter = false;
+    this.stats = { flips: 0, jumps: 0, perfectShifts: 0, hits: 0, driftBoosts: 0, wallHits: 0, itemsUsed: 0, offroad: 0, slingshots: 0 };
   }
 }
 
 export class Race {
   constructor(opts) {
     this.track = opts.track;
-    this.laps = opts.laps ?? this.track.laps;
-    this.mode = opts.mode || 'race'; // race | time | tutorial | qualify
+    this.mode = opts.mode || 'race'; // race | time | tutorial | qualify | elim
+    this.laps = this.mode === 'elim' ? 999 : (opts.laps ?? this.track.laps);
+    this.elim = this.mode === 'elim' ? { next: 26, every: 17, left: 0 } : null; this.elimDone = false;
     this.rubber = opts.rubber ?? 0;
     this.rnd = rng(opts.seed ?? 1234);
     this.itemsOn = opts.items !== false;
@@ -132,6 +133,7 @@ export class Race {
     }
     const raceLive = this.state !== 'countdown';
     for (const k of this.karts) {
+      if (k.out) continue;
       let inp;
       if (k.isPlayer && !k.auto) inp = this.input;
       else inp = raceLive ? aiInput(k, this, dt) : { steer: 0, throttle: 0, brake: 0, drift: false, item: false };
@@ -142,12 +144,31 @@ export class Race {
     this.stepProjectiles(dt);
     this.stepPickups(dt);
     this.updateRanks();
+    if (this.elim && (this.state === 'racing' || this.state === 'finished') && !this.elimDone) this.stepElimination();
     if (this.state === 'racing' && this.player && this.player.finished && this.finishedAt === null) {
       this.finishedAt = this.time;
       this.state = 'finished';
       this.emit('race-finish');
     }
     if (this.state === 'racing' && !this.player && this.karts.every((k) => k.finished)) this.state = 'finished';
+  }
+
+  /** Elimination: every few seconds the car in last place is knocked out; the last survivor wins. */
+  stepElimination() {
+    const E = this.elim, alive = this.karts.filter((k) => !k.out && !k.finished);
+    E.left = alive.length;
+    if (this.time < E.next || alive.length < 2) return;
+    const victim = alive.reduce((a, b) => (a.prog < b.prog ? a : b));
+    victim.out = true; victim.outAt = this.time; victim.finished = true; victim.finishTime = this.time; victim.auto = true;
+    victim.vx = victim.vz = 0; victim.speed = 0;
+    E.left = alive.length - 1; E.next = this.time + E.every;
+    this.emit('elim', { id: victim.id, left: E.left, x: victim.x, z: victim.z });
+    if (E.left === 1) {
+      const w = alive.find((k) => k !== victim);
+      w.finished = true; w.finishTime = this.time; w.winner = true; this.elimDone = true;
+      this.emit('finish', { id: w.id, time: this.time });
+    }
+    this.updateRanks();
   }
 
   rocketStart() {
@@ -273,7 +294,20 @@ export class Race {
     if (zone) surfSpeed *= zone.speed;
     if (k.boostT > 0) surfSpeed = Math.max(surfSpeed, 0.9);
     const rubber = k.rubberMul ?? 1;
-    const vmaxEff = P.vmax * surfSpeed * (1 + k.boostPow) * (k.isPlayer ? 1 : rubber * (k.speedMul ?? 1));
+    // slipstream: tuck in behind another car for a speed bonus, then pull out for a slingshot boost
+    { const fx0 = Math.sin(k.h), fz0 = Math.cos(k.h); let inDraft = false;
+      if (live && !k.air && !spinning && !k.finished && k.speed > 0.55 * P.vmax) {
+        for (const o of this.karts) {
+          if (o === k || o.out || o.air) continue;
+          const dx = o.x - k.x, dz = o.z - k.z, ahead = dx * fx0 + dz * fz0;
+          if (ahead > 3.5 && ahead < 26 && Math.abs(dx * fz0 - dz * fx0) < 2.1 + ahead * 0.04 && o.speed > 0.4 * P.vmax) { inDraft = true; break; }
+        }
+      }
+      k.draft = clamp(k.draft + (inDraft ? dt / 1.3 : -dt / 0.9), 0, 1);
+      if (k.draft >= 1 && !k.draftArmed) { k.draftArmed = true; if (k.isPlayer) this.emit('draft-full', { id: k.id }); }
+      if (!inDraft && k.draftArmed && k.draft < 0.88) { k.draftArmed = false; this.boost(k, 1.0, 0.16); k.stats.slingshots++; this.emit('slingshot', { id: k.id }); }
+    }
+    const vmaxEff = P.vmax * surfSpeed * (1 + k.boostPow + 0.05 * k.draft) * (k.isPlayer ? 1 : rubber * (k.speedMul ?? 1));
 
     const fx = Math.sin(k.h), fz = Math.cos(k.h);
     let vf = k.vx * fx + k.vz * fz;
@@ -613,7 +647,7 @@ export class Race {
     for (let i = 0; i < ks.length; i++) {
       for (let j = i + 1; j < ks.length; j++) {
         const a = ks[i], b = ks[j];
-        if (Math.abs(a.y - b.y) > 1.3) continue;
+        if (a.out || b.out || Math.abs(a.y - b.y) > 1.3) continue;
         const dx = b.x - a.x, dz = b.z - a.z;
         const min = a.P.radius + b.P.radius;
         const d2 = dx * dx + dz * dz;
@@ -636,7 +670,7 @@ export class Race {
 
   // ---------------------------------------------------------------- ranking & results
   updateRanks() {
-    const key = (k) => (k.finished ? 1e7 - k.finishTime : k.prog);
+    const key = (k) => (k.out ? -1e6 + k.outAt : k.finished ? 1e7 - k.finishTime : k.prog);
     const sorted = [...this.karts].sort((a, b) => key(b) - key(a));
     sorted.forEach((k, i) => (k.rank = i + 1));
     this.order = sorted;

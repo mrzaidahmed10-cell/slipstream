@@ -41,4 +41,23 @@ ok(k.gear === 1 && k.limiter, 'manual: stays in 1st and hits the limiter (rpm ' 
 const v1 = k.speed; step({ throttle: 1, manual: true }, 60 * 2); ok(Math.abs(k.speed - v1) < 3, 'rev limiter caps speed in gear');
 step({ throttle: 1, manual: true, gearUp: true }, 1); step({ throttle: 1, manual: true, gearUp: false }, 1);
 ok(k.gear === 2, 'manual upshift works'); step({ throttle: 1, manual: true }, 60 * 3); ok(k.speed > v1 + 3, 'accelerates in 2nd');
+// elimination: nobody finishes laps; last place is knocked out on schedule, last survivor wins
+{
+  const track = getTrack('apex');
+  const entries = ['a', 'b', 'c', 'd'].map((id, i) => ({ id, name: id, vehicle: 'comet', color: 'crimson', skill: 0.3 + i * 0.2, slot: i, isPlayer: false }));
+  const r = new Race({ track, laps: 3, entries, seed: 5, mode: 'elim', rubber: 0.5, items: false });
+  const evs = []; for (let i = 0; i < 60 * 150 && r.state !== 'finished'; i++) { r.step(1 / 60); evs.push(...r.drain()); if (r.karts.every((k) => k.finished)) break; }
+  const out = evs.filter((e) => e.type === 'elim');
+  ok(out.length === 3, 'elimination knocks out all but one (' + out.length + ')');
+  ok(r.karts.filter((k) => k.winner).length === 1, 'exactly one winner'); const res = r.results(); ok(res[0].id === r.karts.find((k) => k.winner).id, 'winner ranked first');
+  ok(new Set(res.map((x) => x.place)).size === 4, 'unique places');
+}
+// slipstream: a car tucked behind another builds draft charge
+{
+  const track = getTrack('apex');
+  const entries = [{ id: 'lead', name: 'L', vehicle: 'comet', color: 'crimson', skill: 0.9, slot: 0, isPlayer: false }, { id: 'me', name: 'Me', vehicle: 'comet', color: 'azure', skill: 0.8, slot: 1, isPlayer: false }, { id: 'c3', name: 'C', vehicle: 'comet', color: 'teal', skill: 0.85, slot: 2, isPlayer: false }];
+  const r = new Race({ track, laps: 3, entries, seed: 9, items: false }); let maxD = 0;
+  for (let i = 0; i < 60 * 40; i++) { r.step(1 / 60); maxD = Math.max(maxD, ...r.karts.map((k) => k.draft)); }
+  ok(maxD > 0.2, 'draft charge builds behind another car (max ' + maxD.toFixed(2) + ')');
+}
 console.log(fails ? fails + ' FAILED' : 'physics ok'); process.exit(fails ? 1 : 0);

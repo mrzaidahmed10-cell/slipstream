@@ -61,6 +61,22 @@ function sanitizeQuests(q) {
   return out;
 }
 
+const ID_OK = /^[a-z0-9_:~-]{1,24}$/i;
+function sanitizeFlags(o) { const out = {}; if (o && typeof o === 'object') for (const k of Object.keys(o).slice(0, 80)) if (ID_OK.test(k) && o[k]) out[k] = 1; return out; }
+function sanitizeCareer(c) {
+  const out = { stars: {}, done: {} };
+  if (c && typeof c === 'object') {
+    if (c.stars && typeof c.stars === 'object') for (const k of Object.keys(c.stars).slice(0, 60)) if (ID_OK.test(k)) out.stars[k] = Math.min(3, Math.max(0, Math.floor(+c.stars[k]) || 0));
+    out.done = sanitizeFlags(c.done);
+  }
+  return out;
+}
+function sanitizeLife(l) {
+  const out = {};
+  if (l && typeof l === 'object') for (const k of ['races', 'wins', 'flips', 'jumps', 'drifts', 'shifts', 'slings', 'elimWins', 'teamWins', 'mirror']) out[k] = Math.floor(Math.min(1e7, Math.max(0, +l[k] || 0)));
+  return out;
+}
+
 // Whitelist + clamp everything coming from the client before it is stored.
 function sanitizeProfile(p = {}) {
   const num = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d);
@@ -78,6 +94,7 @@ function sanitizeProfile(p = {}) {
     questStreak: Math.floor(num(p.questStreak, 0, 9999, 0)), lastQuestDay: DAY_RE.test(p.lastQuestDay) ? p.lastQuestDay : '',
     owned: idList(p.owned, ['comet', 'pip']), ownedPaints: idList(p.ownedPaints, []), ownedParts: idList(p.ownedParts, []), look: sanitizeLook(p.look),
     quests: sanitizeQuests(p.quests),
+    career: sanitizeCareer(p.career), ach: sanitizeFlags(p.ach), life: sanitizeLife(p.life),
   };
   if (p.bests && typeof p.bests === 'object') for (const t of TRACKS) { const b = p.bests[t]; if (b) out.bests[t] = { lap: num(b.lap, 0, 9999, 0) || null, race: num(b.race, 0, 99999, 0) || null }; }
   if (p.cups && typeof p.cups === 'object') for (const c of ['sun', 'moon']) { const v = p.cups[c]; if (v) out.cups[c] = { best: num(v.best, 0, 999, 0), medal: str(v.medal, 8) }; }

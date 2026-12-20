@@ -18,8 +18,9 @@ function run(trackId, laps = 2, field, seed = 7) {
   }
   return { race, steps, resets, walls, hits, boosts };
 }
-for (const t of RACE_TRACKS) {
-  if (only && t.id !== only) continue;
+for (const t0 of RACE_TRACKS.flatMap((t) => [t, { id: t.id + '~m' }])) {
+  const t = t0;
+  if (only && !t.id.startsWith(only)) continue;
   const track = getTrack(t.id);
   const row = [];
   for (const sk of skills) {

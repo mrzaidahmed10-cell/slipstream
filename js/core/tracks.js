@@ -62,13 +62,14 @@ const cache = new Map();
 
 export function getTrack(id) {
   if (cache.has(id)) return cache.get(id);
-  const def = TRACK_DEFS.find((t) => t.id === id);
+  const mir = id.endsWith('~m'), baseId = mir ? id.slice(0, -2) : id;
+  const def = TRACK_DEFS.find((t) => t.id === baseId);
   if (!def) throw new Error('Unknown track ' + id);
   const d = { ...def };
-  const sc = def.scale ?? 1, mx = def.mirror ? -1 : 1;
+  const sc = def.scale ?? 1, mx = (def.mirror ? -1 : 1) * (mir ? -1 : 1);
   d.ctrl = def.ctrl.map((p) => [p[0] * sc * mx, p[1] * sc, p[2]]);
   const t = new Track(d);
-  t.def = def;
+  t.def = mir ? { ...def, id, name: def.name + ' (Mirror)' } : def; t.mirrored = mir;
   layoutPickups(t);
   cache.set(id, t);
   return t;

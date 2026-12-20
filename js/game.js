@@ -410,6 +410,7 @@ export class Game {
     const hoodHide = k.isPlayer && this.mode === 'race' && CAM_MODES[this.camMode ?? 0].hood && !this.input.state.look && !k.finished;
     const inCockpit = k.isPlayer && this.mode === 'race' && CAM_MODES[this.camMode ?? 0].cockpit && !this.input.state.look && !k.finished;
     v.head.visible = !inCockpit;
+    if (k.out) { root.visible = false; return; }
     root.visible = hoodHide ? false : k.invulnT > 0 && k.shieldT <= 0 && k.spinT <= 0 ? Math.floor(t * 14) % 2 === 0 : true;
     animateVehicle(v, { speed: k.speed, steer: k.steer, dt: dt || 0.016, boost: k.boostT > 0 ? clamp(k.boostT * 1.4, 0, 1) : 0, lookBack: k.isPlayer && this.input.state.look });
     if (v.glow) { const gl = v.glow; gl.mesh.position.y = 0.05; const pulse = 0.78 + 0.22 * Math.sin(t * 3 + k.slot); gl.mat.opacity = pulse * (k.air ? 0.45 : 1); if (gl.rainbow) gl.mat.color.setHSL((t * 0.25 + k.slot * 0.13) % 1, 1, 0.55); }
@@ -658,6 +659,9 @@ export class Game {
         case 'flip': if (mine) { a.sfx('boost'); this.cam.shake = Math.max(this.cam.shake, 0.7); } if (k) this.fx.burst(k.x, 0.4, k.z, '#7dd3ff', 18); break;
         case 'crash-land': if (mine) { a.sfx('hit'); this.cam.shake = 1.2; } if (k) this.fx.burst(k.x, 0.4, k.z, '#ffb02e', 16); break;
         case 'finish': if (mine) a.sfx('finish'); break;
+        case 'elim': a.sfx(mine ? 'hit' : 'wall', { power: 6 }); this.fx.burst(e.x, 0.6, e.z, '#ff4fa8', 22); if (mine) this.cam.shake = 1.0; break;
+        case 'slingshot': if (mine) { a.sfx('boost'); this.cam.shake = Math.max(this.cam.shake, 0.4); } break;
+        case 'draft-full': if (mine) a.sfx('tier', { tier: 1 }); break;
         case 'respawn': if (mine) a.sfx('respawn'); break;
       }
       this.cfg.onEvent?.(e, race);
@@ -675,7 +679,7 @@ export class Game {
         this.resultsSent = true;
         // fast-forward the rest of the field so everyone gets a real finish time
         let guard = 0;
-        while (!race.karts.every((k) => k.finished) && guard++ < 60 * 90) race.step(DT);
+        while (!race.karts.every((k) => k.finished) && guard++ < 60 * 220) race.step(DT);
         race.drain();
         this.cfg.onFinish?.(race.results(), race);
       }
@@ -692,11 +696,11 @@ export class Game {
       time: race.time, state: race.state, mode: this.mode,
       lap, laps: race.laps, rank: p.rank, total: race.karts.length, speed: Math.abs(p.speed), speedRatio: clamp(Math.abs(p.speed) / p.P.vmax, 0, 1.4),
       item: p.item, itemCount: p.itemCount, itemInfo: info, rolling: p.rollT > 0,
-      rpm: p.rpm, gear: p.gear, manual: p.manual, limiter: p.limiter, air: p.air, jump: clamp(1 - p.jumpCd / JUMP.cd, 0, 1), nitro: clamp(p.boostT / 2.2, 0, 1), team: p.team, weather: this.weather ? this.weather.kind : 'clear',
+      draft: p.draft, elim: race.elim ? { left: race.elim.left || race.karts.length, in: Math.max(0, race.elim.next - race.time), out: p.out } : null, rpm: p.rpm, gear: p.gear, manual: p.manual, limiter: p.limiter, air: p.air, jump: clamp(1 - p.jumpCd / JUMP.cd, 0, 1), nitro: clamp(p.boostT / 2.2, 0, 1), team: p.team, weather: this.weather ? this.weather.kind : 'clear',
       driftTier: p.driftState === 2 ? p.driftCharge : 0, drifting: p.driftState === 2, tier: p.driftTier, boosting: p.boostT > 0, boostPow: p.boostPow,
       wrong: p.wrongT > 1.2, surface: p.surface, zone: p.zone, shield: p.shieldT, finished: p.finished,
       lapStart: p.lapStart, lapTimes: p.lapTimes, countdown: race.state === 'countdown' ? Math.ceil(-race.time) : 0,
-      karts: race.karts.map((k) => ({ id: k.id, x: k.x, z: k.z, h: k.h, color: k.color, isPlayer: k.isPlayer, rank: k.rank, name: k.name, prog: k.prog, finished: k.finished, team: k.team })),
+      karts: race.karts.map((k) => ({ id: k.id, x: k.x, z: k.z, h: k.h, color: k.color, isPlayer: k.isPlayer, rank: k.rank, name: k.name, prog: k.prog, finished: k.finished, team: k.team, out: k.out })),
       order: race.order.map((k) => ({ id: k.id, name: k.name, isPlayer: k.isPlayer, color: k.color, rank: k.rank, team: k.team, lap: Math.max(1, Math.min(race.laps, k.lapsDone + 1)), finished: k.finished })),
       player: p,
     };
