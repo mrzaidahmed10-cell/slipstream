@@ -43,3 +43,8 @@ Real-time multiplayer later will need Workers + Durable Objects.
 - **Photo mode** (Pause → Photo mode): orbit camera, FOV/tilt, five filters, PNG capture.
 
 - **2 new tracks**: Canyon Rush (fast desert loop) and Ridge Rally (tight forest switchbacks), plus a Star Cup.
+
+## v9
+- **Fix**: game no longer breaks when the player finishes a race (finished player kart had no autopilot and the sim crashed every frame).
+- **Speed**: ~20% higher top speeds (140-155 mph), stronger acceleration, aero downforce for high-speed grip.
+- **Phones**: landscape and portrait HUD/menu layouts, rotate hint.

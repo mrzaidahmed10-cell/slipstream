@@ -62,7 +62,7 @@ export const screens2 = {
     this.audio.startMusicOnce('menu');
     this.bind(el, { career: () => this.screenCareer(), elim: () => this.screenSetup('elim'), ach: () => this.screenAchievements(), quick: () => this.screenSetup('quick'), team: () => this.screenSetup('team'), party: () => this.screenParty(), gp: () => this.screenSetup('gp'), time: () => this.screenSetup('time'), garage: () => this.screenGarage(), quests: () => this.screenQuests(), records: () => this.screenRecords(), help: () => this.screenHelp(), settings: () => this.screenSettings(),
       logout: async () => { await store.logout(); this.screenTitle(); }, signup: () => this.screenTitle() });
-    $('.tile.hero', el)?.focus();
+    $('.tile.hero', el)?.focus({ preventScroll: true });
   },
 
   // ---------------------------------------------------------------- daily challenges

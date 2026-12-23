@@ -28,7 +28,7 @@ export const EVENTS = [
   // Rookie
   E('rookie', 'r1', 'Open Doors', 'race', 'apex', { laps: 2, diff: 'relaxed', weather: 'clear' }, [O.place(4), O.drifts(3), O.clean(6)]),
   E('rookie', 'r2', 'Dust Devils', 'race', 'dune', { laps: 2, diff: 'relaxed' }, [O.place(4), O.jumps(2), O.items(2)]),
-  E('rookie', 'r3', 'Against the Clock', 'time', 'cove', { laps: 2, items: false, diff: 'none' }, [O.par(95), O.drifts(4), O.clean(5)]),
+  E('rookie', 'r3', 'Against the Clock', 'time', 'cove', { laps: 2, items: false, diff: 'none' }, [O.par(80), O.drifts(4), O.clean(5)]),
   E('rookie', 'r4', 'Last Place Out', 'elim', 'apex~m', { diff: 'relaxed', weather: 'clear' }, [O.place(4), O.place(2), O.place(1)]),
   // Pro
   E('pro', 'p1', 'Frozen Lines', 'race', 'frost', { diff: 'standard', weather: 'snow' }, [O.place(3), O.drifts(6), O.clean(4)]),

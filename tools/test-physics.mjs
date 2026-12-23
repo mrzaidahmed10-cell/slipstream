@@ -78,4 +78,16 @@ ok(k.gear === 2, 'manual upshift works'); step({ throttle: 1, manual: true }, 60
 }
 
 
+// ---- regression: player kart on autopilot after finishing must not crash the sim
+{
+  const track = getTrack('apex');
+  const entries = [{ id: 'me', name: 'Me', vehicle: VEHICLES[0].id, color: '#fff', skill: 0.5, isPlayer: true }, { id: 'b', name: 'B', vehicle: VEHICLES[1].id, color: '#fff', skill: 0.5 }];
+  const race = new Race({ track, laps: 1, entries, seed: 5, rubber: 0 });
+  race.input = { steer: 0, throttle: 1, brake: 0, drift: false, item: false };
+  for (let i = 0; i < 60 * 6; i++) race.step(1 / 60);
+  let threw = false;
+  try { race.player.finished = true; race.player.auto = true; for (let i = 0; i < 60 * 12; i++) race.step(1 / 60); } catch (e) { threw = true; console.log(e.message); }
+  ok(!threw && Number.isFinite(race.player.x), 'finished player coasts under AI without crashing');
+}
+
 console.log(fails ? fails + ' FAILED' : 'physics ok'); process.exit(fails ? 1 : 0);

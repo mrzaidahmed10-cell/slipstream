@@ -113,7 +113,7 @@ class App {
       this.raceCtl = { cfg, resolve }; this.finishedUi = false; this.paused = false;
       this.root.innerHTML = ''; this.setBack(null);
       this.hud.setTrack(cfg.trackId); this.hud.setObjectives(null); this.hud.show(true);
-      this.applyControls(); this.input.refreshOnscreen(); const touch = this.input.onscreen; document.body.classList.toggle('touchmode', touch); $('#touch').hidden = !touch; $('#touch').dataset.scheme = this.input.scheme; $('#touch').classList.toggle('manual', !!store.profile.settings.manual);
+      this.applyControls(); this.input.refreshOnscreen(); const touch = this.input.onscreen; document.body.classList.toggle('touchmode', touch); if (touch) this.rotateHint(); $('#touch').hidden = !touch; $('#touch').dataset.scheme = this.input.scheme; $('#touch').classList.toggle('manual', !!store.profile.settings.manual);
       const full = {
         ...cfg,
         onFrame: (snap) => { this.hud.update(snap, cfg.hud || {}); if (cfg.liveObjs) cfg.liveObjs(snap); },
@@ -208,6 +208,11 @@ class App {
   }
 
   // Career stars, lifetime counters and achievements after a race. Mutates summary (.career, .ach).
+  rotateHint() {
+    if (!document.body.classList.contains('touchmode') || this._rotSeen) return;
+    let h = $('#rot'); if (!h) { h = document.createElement('div'); h.id = 'rot'; h.className = 'rotate-hint'; h.innerHTML = '<span>📱↻ Turn your phone sideways for a much better view.</span><button>OK</button>'; document.body.appendChild(h); h.querySelector('button').onclick = () => h.classList.remove('on'); }
+    h.classList.add('on'); this._rotSeen = true; setTimeout(() => h.classList.remove('on'), 7000);
+  }
   progressMeta(res, me, summary, { mode, ev }) {
     let p = store.profile; const patch = {}; let coins = 0;
     const rr = { mode, place: me.place, total: res.results.length, finished: !me.estimated, hits: me.stats.hits, wallHits: me.stats.wallHits, weather: res.cfg.weatherKind, trackId: res.cfg.trackId, stats: me.stats, teamWon: !!summary.team?.won };

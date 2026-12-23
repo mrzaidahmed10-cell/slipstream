@@ -46,7 +46,7 @@ export class Kart {
     this.skill = entry.skill ?? 0.5;
     this.number = entry.number ?? slot + 1;
     this.P = physicsFor(entry.vehicle);
-    this.ai = this.isPlayer ? null : makeAI(this.skill, rng((entry.seed ?? 1) * 7919 + slot));
+    this.ai = makeAI(this.isPlayer ? 0.85 : this.skill, rng((entry.seed ?? 1) * 7919 + slot));
     this.auto = false; // finished karts coast under AI control
     this.slot = slot;
     // grid placement behind the start line
@@ -364,7 +364,7 @@ export class Race {
     let mu = SURF_MU[k.surface] * this.gripMul;
     if (zone) mu = Math.min(mu, ZONE_MU[k.zone]);
     if (k.surface === 'road' && !zone && k.boostT > 0) mu *= 1.1;
-    const D0 = P.aLat * 1.12 * mu * (1 - 0.28 * brk * clamp(vf / 15, 0, 1));
+    const D0 = P.aLat * 1.12 * mu * (1 - 0.28 * brk * clamp(vf / 15, 0, 1)) * (1 + 0.3 * Math.min(spr, 1) * Math.min(spr, 1)); // aero downforce
     const drifting = k.driftState === 2;
     const dirSign = vf >= -0.5 ? 1 : -1;
     let wT;

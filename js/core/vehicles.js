@@ -121,10 +121,10 @@ export function physicsFor(vehicleId) {
   const v = VEHICLE_BY_ID[vehicleId] || VEHICLES[0];
   const s = v.stats;
   return {
-    vmax: (34 + s.speed * 6) * 1.42,   // m/s  (~52-58 => 115-130 mph)
-    accel: (15 + s.accel * 11) * 1.4,   // m/s^2 at standstill
+    vmax: (34 + s.speed * 6) * 1.72,   // m/s  (~63-69 => 140-155 mph)
+    accel: (15 + s.accel * 11) * 1.72,   // m/s^2 at standstill
     maxTurn: (1.75 + s.handling * 0.85) * 1.08,  // rad/s at low speed
-    aLat: (21 + s.handling * 6) * 1.75,  // lateral accel budget (m/s^2)
+    aLat: (21 + s.handling * 6) * 1.95,  // lateral accel budget (m/s^2)
     weight: 0.7 + s.weight * 0.9,
     radius: v.radius ?? (v.type === 'car' ? 1.55 : 1.45),
     offroad: s.offroad ?? 0.3,        // 0..1 tolerance of rough surfaces (optional stat)
