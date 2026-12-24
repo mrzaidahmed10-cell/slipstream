@@ -69,7 +69,7 @@ export class Post {
   build() {
     const r = this.renderer, size = r.getDrawingBufferSize(new THREE.Vector2());
     const high = this.quality === 'high';
-    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: high ? 4 : 0, colorSpace: THREE.LinearSRGBColorSpace });
+    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: this.quality !== 'low' ? 4 : 0, colorSpace: THREE.LinearSRGBColorSpace });
     const c = new EffectComposer(r, rt);
     this.renderPass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), high ? 0.42 : 0.34, 0.55, 0.92);

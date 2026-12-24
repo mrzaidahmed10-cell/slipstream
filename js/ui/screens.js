@@ -16,10 +16,10 @@ import { keyHints } from '../input.js';
 import { fmtTime, ordinal } from '../core/util.js';
 
 const trackName = (id) => { const m = id.endsWith('~m'), b = m ? id.slice(0, -2) : id; return (TRACK_DEFS.find((t) => t.id === b)?.name || id) + (m ? ' (Mirror)' : ''); };
-const logo = (extra = '') => `<div class="logo">${logoMark}<div>Slipstream<small>${extra || 'KART RACING'}</small></div></div>`;
+const logo = (extra = '') => `<div class="logo">${logoMark}<div>GrandKarts<small>${extra || 'KART RACING'}</small></div></div>`;
 const back = (label = 'Back') => `<button class="back" data-act="back" aria-label="${label}">${ICON.back}</button>`;
 const POINTS = [15, 12, 10, 8, 6, 4, 2, 1];
-const ACC = { stadium: '#ff9a3a', desert: '#ffb02e', winter: '#7dd3ff', beach: '#2ee6c8', forest: '#6fd36f', city: '#ff4fa8' };
+const ACC = { stadium: '#ff9a3a', desert: '#ffb02e', winter: '#7dd3ff', beach: '#2ee6c8', forest: '#6fd36f', city: '#ff4fa8', town: '#ffc83d' };
 const ZNAME = { ice: 'Black ice', sand: 'Soft sand', wet: 'Wet road' };
 function trackDetail(id, p) {
   const t = getTrack(id), d = t.def, b = p.bests[id] || {};
@@ -38,8 +38,8 @@ export const screens = {
     const el = this.show(`<div class="screen shade title-wrap">
       <div class="row">${logo()}<span class="grow"></span><span class="chip" id="net"><i class="dot"></i><span>Connecting…</span></span></div>
       <div class="title-main">
-        <h1>Drift. Boost.<br>Slipstream.</h1>
-        <p class="dim">Six tracks, six items and rivals that learn how fast <em>you</em> are. Your first stop is a short test drive.</p>
+        <h1>Drift. Boost.<br>Go Grand.</h1>
+        <p class="dim">Ten tracks, nine items and rivals that learn how fast <em>you</em> are. Your first stop is a short test drive.</p>
         <form class="panel auth" id="auth" autocomplete="on">
           <div class="tabs"><button type="button" data-mode="signup" class="on">Create account</button><button type="button" data-mode="login">Sign in</button></div>
           <div class="field"><label for="u">Username</label><input class="inp" id="u" name="username" autocomplete="username" maxlength="16" placeholder="3–16 letters, numbers, _" spellcheck="false" autocapitalize="off"></div>

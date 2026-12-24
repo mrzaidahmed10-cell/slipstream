@@ -20,6 +20,7 @@ const POST_LOOK = {
   winter: { bloom: 0.28, threshold: 1.55, vig: 0.26, sat: 1.05, con: 1.05, tint: [0.98, 1, 1.04] },
   beach: { bloom: 0.32, threshold: 1.25, vig: 0.28, sat: 1.14, con: 1.06, tint: [1.02, 1.01, 0.98] },
   forest: { bloom: 0.3, threshold: 1.1, vig: 0.34, sat: 1.12, con: 1.08, tint: [1, 1.02, 0.96] },
+  town: { bloom: 0.3, threshold: 1.05, vig: 0.3, sat: 1.1, con: 1.07, tint: [1, 1, 0.97] },
   city: { bloom: 0.55, threshold: 0.9, vig: 0.36, sat: 1.15, con: 1.1, tint: [0.98, 0.98, 1.05] },
 };
 export const WEATHER_GRIP = { clear: 1, rain: 0.8, storm: 0.68, snow: 0.74, fog: 0.96 };
@@ -40,7 +41,7 @@ const CAM_MODES = [
 ];
 const SURFACE_FX = {
   stadium: { dust: '#9a948a' }, desert: { dust: '#e2bd7e' }, winter: { dust: '#f2f7ff' },
-  beach: { dust: '#f0d79a' }, forest: { dust: '#7a6040' }, city: { dust: '#8a90a8' },
+  beach: { dust: '#f0d79a' }, forest: { dust: '#7a6040' }, city: { dust: '#8a90a8' }, town: { dust: '#a9a49a' },
 };
 
 const REPLAY_FIELDS = ['x', 'z', 'h', 'y', 'speed', 'slip', 'yaw', 'steer', 'driftState', 'driftDir', 'boostT', 'boostPow', 'air', 'flipP', 'flipR', 'aLon', 'landT', 'bumpT', 'spinT', 'spinAng', 'invulnT', 'shieldT', 'ghostT', 'hopT', 'wallHit', 'out'];
@@ -78,7 +79,7 @@ export class Game {
     const dpr = window.devicePixelRatio || 1;
     this.renderer.setPixelRatio(q === 'low' ? 1 : q === 'medium' ? Math.min(dpr, 1.5) : Math.min(dpr, 2));
     this.renderer.shadowMap.enabled = q !== 'low';
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.post?.setQuality(q);
     this.resize();
   }

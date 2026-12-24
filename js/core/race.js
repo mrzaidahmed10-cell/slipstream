@@ -357,7 +357,7 @@ export class Race {
 
     // --- steering: speed-sensitive, with yaw inertia; the tyres then decide where the kart actually goes
     const spr = clamp(sp / P.vmax, 0, 1.3);
-    const sRate = (Math.abs(steerIn) < Math.abs(k.steer) ? 1.5 : 1) * (15 - 7 * Math.min(spr, 1));
+    const sRate = (Math.abs(steerIn) < Math.abs(k.steer) ? 1.5 : 1) * (10.5 - 4.5 * Math.min(spr, 1));
     k.steer += (steerIn - k.steer) * damp(sRate, dt);
     const zoneSteer = zone ? zone.steer : 1;
     // grip budget (m/s^2) from surface, zone, braking load and boost
@@ -373,10 +373,10 @@ export class Race {
       const wBase = Math.min(P.maxTurn * 0.95, 1.35 * D0 / Math.max(sp, 10));
       wT = -k.driftDir * wBase * (0.62 + 0.38 * rel);
     } else {
-      const wMax = Math.min(P.maxTurn, 1.08 * D0 / Math.max(sp, 3));
+      const wMax = Math.min(P.maxTurn * (1 - 0.14 * Math.min(spr, 1)), 1.04 * D0 / Math.max(sp, 3));
       wT = -k.steer * wMax * clamp(sp / 4, 0, 1) * zoneSteer * (k.surface === 'off' ? 0.9 : 1) * dirSign;
     }
-    const yawRate = (12 / Math.sqrt(P.weight)) * (1 - 0.3 * Math.min(spr, 1)) * (drifting ? 0.8 : 1);
+    const yawRate = (9.5 / Math.sqrt(P.weight)) * (1 - 0.3 * Math.min(spr, 1)) * (drifting ? 0.8 : 1);
     k.yaw += (wT - k.yaw) * damp(yawRate, dt);
     k.h += k.yaw * dt;
 

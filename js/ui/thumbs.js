@@ -2,7 +2,7 @@
 import { getTrack } from '../core/tracks.js';
 const THEME_ART = {
   stadium: ['#1b2a63', '#ff9a63', '#3a8c44'], desert: ['#3b82d8', '#ffe0a8', '#e0b070'], winter: ['#16306b', '#ffc9a0', '#e9f1ff'],
-  beach: ['#2f7fd6', '#ffd7a8', '#27c3cf'], forest: ['#7fb0c8', '#eef4de', '#3f6a38'], city: ['#04061a', '#6b2a78', '#162040'],
+  beach: ['#2f7fd6', '#ffd7a8', '#27c3cf'], forest: ['#7fb0c8', '#eef4de', '#3f6a38'], city: ['#04061a', '#6b2a78', '#162040'], town: ['#4f8fd8', '#cfe6ff', '#8a8d94'],
 };
 const cache = new Map();
 export function trackThumb(trackId, w = 480, h = 270) {

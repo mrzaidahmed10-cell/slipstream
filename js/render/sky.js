@@ -94,6 +94,7 @@ export const SKY_THEMES = {
   winter: { top: '#0f2766', mid: '#3b64b3', horizon: '#ffcaa6', ground: '#c8d8f0', sunDir: [-0.6, 0.12, 0.55], sunColor: '#ffd0a0', cloud: 0.34, cloudLit: '#ffe3d1', cloudDark: '#56679a', stars: 0.55, aurora: 0.55, sunSize: 0.0003, moon: 0, haze: 0.5 },
   beach: { top: '#2a74d4', mid: '#74b6f0', horizon: '#ffd7a8', ground: '#2e8fb0', sunDir: [-0.65, 0.3, 0.55], sunColor: '#ffc78a', cloud: 0.3, cloudLit: '#fff1e0', cloudDark: '#9fb4d6', stars: 0, aurora: 0, sunSize: 0.0006, moon: 0, haze: 0.55 },
   forest: { top: '#6fa3c4', mid: '#a9cfd0', horizon: '#eef4de', ground: '#4a5f43', sunDir: [0.4, 0.5, 0.7], sunColor: '#fff2c8', cloud: 0.42, cloudLit: '#ffffff', cloudDark: '#b4c6cc', stars: 0, aurora: 0, sunSize: 0.0003, moon: 0, haze: 0.75 },
+  town: { top: '#3f86dc', mid: '#8fc3f0', horizon: '#f1f6ff', ground: '#8a8d94', sunDir: [0.42, 0.62, 0.55], sunColor: '#fff3d6', cloud: 0.38, cloudLit: '#ffffff', cloudDark: '#b9c8de', stars: 0, aurora: 0, sunSize: 0.0004, moon: 0, haze: 0.5 },
   city: { top: '#03061a', mid: '#141238', horizon: '#6b2a78', ground: '#0b0b1c', sunDir: [0, -0.5, 1], sunColor: '#000000', cloud: 0.25, cloudLit: '#6a4c9a', cloudDark: '#1a1636', stars: 0.9, aurora: 0, sunSize: 0, moon: 1, moonDir: [-0.45, 0.5, 0.74], haze: 0.7 },
 };
 

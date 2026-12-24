@@ -118,7 +118,7 @@ function arrowTex() {
     for (let k = 0; k < 3; k++) {
       const y = h * (0.16 + k * 0.27);
       ctx.strokeStyle = k === 1 ? '#7dffe0' : '#34e0ff'; ctx.lineWidth = 18;
-      ctx.beginPath(); ctx.moveTo(w * 0.2, y + h * 0.12); ctx.lineTo(w * 0.5, y); ctx.lineTo(w * 0.8, y + h * 0.12); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(w * 0.2, y); ctx.lineTo(w * 0.5, y + h * 0.12); ctx.lineTo(w * 0.8, y); ctx.stroke();
     }
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 6; ctx.strokeRect(4, 4, w - 8, h - 8);
   }, { wrap: false });
@@ -170,7 +170,7 @@ function bannerTex(text, a = '#ffd23f', b = '#0b0f1a') {
 
 function adTex() {
   return canvasTex(1024, 128, (ctx, w, h) => {
-    const brands = [['SLIPSTREAM', '#ffd23f', '#12192e'], ['TURBO·X', '#ff4f4f', '#fff'], ['VOLT', '#8ee000', '#10151f'], ['NOVA OIL', '#ffffff', '#1d6fe8'], ['ZENITH', '#ffffff', '#4b3fd6'], ['APEX TIRES', '#111', '#ffb02e']];
+    const brands = [['GRANDKARTS', '#ffd23f', '#12192e'], ['TURBO·X', '#ff4f4f', '#fff'], ['VOLT', '#8ee000', '#10151f'], ['NOVA OIL', '#ffffff', '#1d6fe8'], ['ZENITH', '#ffffff', '#4b3fd6'], ['APEX TIRES', '#111', '#ffb02e']];
     const cw = w / 4;
     brands.slice(0, 4).forEach(([t, fg, bg], i) => {
       ctx.fillStyle = bg; ctx.fillRect(i * cw, 0, cw, h);
@@ -461,7 +461,7 @@ export function buildWorld(track, { quality = 'high', renderer = null, tod = 'de
     gl.position.set(pt.x, 0.05, pt.z); gl.rotation.y = pt.h;
     group.add(m, gl);
   }
-  animators.push((dt, t) => { arrows.offset.y = -((t * 1.6) % 1); padGlow.opacity = 0.4 + Math.sin(t * 6) * 0.15; });
+  animators.push((dt, t) => { arrows.offset.y = (t * 1.6) % 1; padGlow.opacity = 0.4 + Math.sin(t * 6) * 0.15; });
 
   // ---- item boxes (created by game via world.setBoxes)
   const qTex = questionTex();

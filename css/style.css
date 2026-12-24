@@ -571,3 +571,14 @@ button.chip3{cursor:pointer}button.chip3:hover{border-color:var(--neon);filter:b
 .rp-bar{position:absolute;left:50%;bottom:calc(16px + var(--safe-b));transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;background:rgba(8,12,30,.85);backdrop-filter:blur(10px);padding:10px 14px;max-width:96vw;pointer-events:auto}
 .rp-bar input[type=range]{width:min(260px,40vw)}.rp-b{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);color:#fff}
 #rp-time{font:600 13px var(--disp);color:#9fb4e8;min-width:34px}
+
+/* v11: GrandKarts theme — grand-prix red/gold on asphalt, checkered-flag accents */
+:root{--gk-red:#ff3d5a;--gk-gold:#ffc83d;--gk-asph:#0b1020}
+body{background:radial-gradient(1100px 650px at 85% -10%,rgba(255,61,90,.22) 0,transparent 60%),radial-gradient(900px 600px at -10% 110%,rgba(255,200,61,.10) 0,transparent 60%),var(--bg)}
+.logo{text-shadow:0 0 24px rgba(255,150,60,.4)}.logo svg{filter:drop-shadow(0 0 10px rgba(255,120,60,.55))}
+h1{background:linear-gradient(180deg,#fff 30%,#ffd98a);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 18px rgba(255,90,60,.35))}
+.btn.primary{background:linear-gradient(135deg,#ffc83d,#ff7a2e 50%,#ff3d5a);color:#1a0a08;box-shadow:0 4px 0 #8f1f2f,0 12px 30px rgba(255,80,60,.4)}
+.btn.primary:hover{box-shadow:0 6px 0 #8f1f2f,0 16px 36px rgba(255,80,60,.58)}
+.screen::before{content:"";position:fixed;left:0;right:0;top:0;height:8px;z-index:5;pointer-events:none;background:repeating-conic-gradient(#fff 0 25%,#0b1020 0 50%) 0 0/16px 16px;opacity:.55;-webkit-mask:linear-gradient(90deg,#000,transparent 70%);mask:linear-gradient(90deg,#000,transparent 70%)}
+.boot-bar i{background:linear-gradient(90deg,var(--gk-gold),var(--gk-red))}
+.rp-tag{background:var(--gk-red)}

@@ -132,7 +132,7 @@ export const THEMES = {
       }
       ctx.inst(ts, m.vc, tm, { cast: true });
       // billboards
-      const bb = canvasTex(512, 128, (c, w, h) => { c.fillStyle = '#0b1226'; c.fillRect(0, 0, w, h); c.fillStyle = '#ffd23f'; c.font = '900 76px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('SLIPSTREAM', w / 2, h / 2 + 4); }, { wrap: false });
+      const bb = canvasTex(512, 128, (c, w, h) => { c.fillStyle = '#0b1226'; c.fillRect(0, 0, w, h); c.fillStyle = '#ffd23f'; c.font = '900 66px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('GRANDKARTS', w / 2, h / 2 + 4); }, { wrap: false });
       const bm = new THREE.MeshBasicMaterial({ map: bb, side: THREE.DoubleSide });
       for (const p of ctx.along(4, { out: 14, jitter: 2, sides: [1] }).slice(0, 3)) {
         const g = new THREE.Group();
@@ -397,6 +397,72 @@ export const THEMES = {
       place(ctx, P.crane(), m.vc, ctx.scatter(5, { min: 70, max: 240, minGap: 90, minY: -0.5 }), { s0: 1, s1: 1.3 });
       place(ctx, P.containers(4, 3, 3), m.vc, ctx.scatter(14, { min: 40, max: 220, minGap: 40, minY: -0.5 }), { s0: 1, s1: 1 });
       place(ctx, P.ship(), m.vc, ctx.scatter(4, { min: 60, max: 400, maxY: -3.2, minGap: 150 }), { s0: 1.2, s1: 1.7, yo: -0.2 });
+    },
+  },
+
+  // ------------------------------------------------------------ TOWN (downtown Iowa City, hand-built)
+  town: {
+    light: { sun: '#fff1d6', sunInt: 2.9, sunDir: [0.42, 0.62, 0.55], hemiSky: '#8fb8ee', hemiGround: '#6d6a60', hemiInt: 1.2, fog: '#cfe0f2', fogNear: 160, fogFar: 900, exposure: 1.0 },
+    terrain: {
+      ramp: 60,
+      height: (x, z, d, t) => -0.06,
+      color: (c, y, d, x, z) => { const gx = Math.abs(((x % 70) + 70) % 70 - 35), gz = Math.abs(((z % 70) + 70) % 70 - 35); const walk = gx > 30 || gz > 30; const n = fbm(x / 25, z / 25, 3); if (walk) noiseColor(c, '#9c9a94', '#b3b0a8', n); else noiseColor(c, '#5d8f4c', '#7aa65e', n); },
+      rough: 0.85,
+    },
+    road: { base: '#383b43', line: '#f6f0d8', rough: 0.85, env: 0.4 },
+    shoulder: (c, i, o) => { noiseColor(c, '#aaa69c', '#c4c0b4', noise2(i * 0.3, Math.abs(o) * 0.5)); },
+    wall: {
+      rough: 0.8, jitter: 0, stride: 1,
+      profile: [[0, 0], [0, 1.05], [0.5, 1.05], [0.5, 0]],
+      color: (s, j, y, o) => { if (y > 1.0) return '#e4dccb'; return Math.floor(s / 4) % 2 ? '#a8442c' : '#8f3822'; },
+    },
+    water: null, weather: null,
+    scenery(ctx) {
+      const m = mats(), { track, THREE: T3 } = ctx;
+      horizonRing(ctx, { color: '#8fa2bd', top: '#b9c9de', h0: 18, h1: 70, seed: 9 });
+      // brick low-rise facade
+      const brick = canvasTex(256, 256, (c, w, h) => {
+        c.fillStyle = '#9a4a33'; c.fillRect(0, 0, w, h);
+        for (let y = 0; y < 64; y++) for (let x = 0; x < 16; x++) { const o = (y % 2) * 8; c.fillStyle = ['#a65238', '#8f4430', '#b05a3e', '#98492f'][(x * 7 + y * 13) % 4]; c.fillRect(x * 16 + o - 8, y * 4, 14, 3); }
+        for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const px = 14 + x * 60, py = 14 + y * 62; c.fillStyle = '#e8dfc8'; c.fillRect(px - 3, py - 3, 50, 52); c.fillStyle = '#26354e'; c.fillRect(px, py, 44, 46); c.fillStyle = 'rgba(160,200,255,.35)'; c.fillRect(px, py, 44, 12); }
+      }, { aniso: 8 });
+      const bm = new THREE.MeshStandardMaterial({ map: brick, roughness: 0.85, metalness: 0.02 });
+      const geos = [0, 1, 2, 3, 4, 5].map((k) => P.building(18 + (k % 3) * 6, 11 + (k * 5) % 13, 18 + ((k + 1) % 3) * 5, k + 11));
+      const stone = new THREE.MeshStandardMaterial({ color: '#e6dfcf', roughness: 0.75 });
+      const capPos = { x: -95, z: 150 };
+      const nearCap = (p) => Math.hypot(p.x - capPos.x, p.z - capPos.z) < 100;
+      const lots = ctx.scatter(150, { min: 34, max: 380, minGap: 30, minY: -1, attempts: 40 }).filter((p) => !nearCap(p));
+      const lining = ctx.along(64, { out: 11, jitter: 3 }).filter((p) => !nearCap(p));
+      lots.push(...lining);
+      geos.forEach((g, k) => ctx.inst(g, bm, lots.filter((_, i) => i % 6 === k).map((p) => M(p.x, 0, p.z, Math.round(p.r * 4) * PI / 2)), { cast: true }));
+      // landmark: Old Capitol (limestone block, portico, gold dome) + four Pentacrest halls
+      const cap = new THREE.Group(); cap.position.set(capPos.x, 0, capPos.z);
+      const bx = (w, h, d, x, y, z, mat) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); q.position.set(x, y, z); q.castShadow = q.receiveShadow = true; cap.add(q); return q; };
+      bx(34, 13, 22, 0, 6.5, 0, stone); bx(14, 10, 6, 0, 5, 12, stone); bx(15, 1.2, 7, 0, 10.6, 12, stone);
+      for (let k = -3; k <= 3; k++) { const q = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 9, 10), stone); q.position.set(k * 2, 4.5, 14.2); cap.add(q); }
+      bx(11, 6, 11, 0, 16, 0, stone);
+      const gold = new THREE.MeshStandardMaterial({ color: '#e0a92a', roughness: 0.28, metalness: 0.85, emissive: '#5a3a00', emissiveIntensity: 0.3 });
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(5.4, 24, 14, 0, PI * 2, 0, PI / 2), gold); dome.position.set(0, 19, 0); dome.castShadow = true; cap.add(dome);
+      const lant = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.4, 3, 12), gold); lant.position.set(0, 24.7, 0); cap.add(lant);
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(0.7, 3.5, 10), gold); spire.position.set(0, 27.9, 0); cap.add(spire);
+      for (const [dx, dz] of [[-40, -26], [40, -26], [-40, 30], [40, 30]]) bx(18, 11, 14, dx, 5.5, dz, stone);
+      const lawn = new THREE.Mesh(new THREE.PlaneGeometry(130, 100).rotateX(-PI / 2), new THREE.MeshStandardMaterial({ color: '#6aa24f', roughness: 1 })); lawn.position.set(0, 0.03, 2); lawn.receiveShadow = true; cap.add(lawn);
+      ctx.group.add(cap);
+      // trees: street trees + lawn trees
+      const trunk = new THREE.CylinderGeometry(0.22, 0.32, 3.4, 6).translate(0, 1.7, 0);
+      const crown = new THREE.IcosahedronGeometry(2.7, 1).scale(1, 0.9, 1).translate(0, 5.2, 0);
+      const tm = new THREE.MeshStandardMaterial({ color: '#5b4330', roughness: 1 }), cm = new THREE.MeshStandardMaterial({ color: '#4c8a3d', roughness: 0.95, flatShading: true });
+      const tp = ctx.along(10, { out: 1.6, jitter: 0.5 }).filter((p, i) => i % 2 === 0 && !nearCap(p));
+      for (let k = 0; k < 26; k++) tp.push({ x: capPos.x + (Math.sin(k * 12.9) * 0.5) * 120, z: capPos.z + (Math.cos(k * 7.3) * 0.5) * 90, y: 0, r: (k * 0.137) % 1 });
+      ctx.inst(trunk, tm, tp.map((p) => M(p.x, 0, p.z, p.r * 6, 0.9 + p.r * 0.5)), { cast: true });
+      ctx.inst(crown, cm, tp.map((p) => M(p.x, 0, p.z, p.r * 6, 0.9 + p.r * 0.5)), { cast: true });
+      // street lights
+      const sl = P.streetlight(); const sm = [];
+      for (let i = 0; i < track.N; i += 6) for (const s of [-1, 1]) {
+        const o = s * (track.W[i] / 2 + track.wallGap + 1.2); const p = track.pointAt(i, o);
+        sm.push(M(p.x, 0, p.z, Math.atan2(-track.RZ[i] * s, track.RX[i] * s)));
+      }
+      ctx.inst(sl.solid, m.vc, sm); ctx.inst(sl.glow, m.glow, sm);
     },
   },
 };

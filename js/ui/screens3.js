@@ -70,7 +70,7 @@ export const screens3 = {
     $('#ph-exit', w).onclick = () => this.exitPhoto();
     $('#ph-shot', w).onclick = () => {
       g.renderFrame(0, performance.now() / 1000, 1);
-      const a = document.createElement('a'); a.download = 'slipstream-' + Date.now() + '.png'; a.href = g.canvas.toDataURL('image/png'); a.click();
+      const a = document.createElement('a'); a.download = 'grandkarts-' + Date.now() + '.png'; a.href = g.canvas.toDataURL('image/png'); a.click();
       const f = $('.ph-flash', w); f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 160); this.audio.sfx('ui-ok');
     };
     this.pauseBack = this.pauseBack || null; this.setBack(() => this.exitPhoto());

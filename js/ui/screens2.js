@@ -38,7 +38,7 @@ export const screens2 = {
     const tile = (act, icon, title, sub, cls2 = '') => `<button class="tile ${cls2}" data-act="${act}"><span class="t-ic">${icon}</span><span class="t-tx"><b>${title}</b><small>${sub}</small></span><i class="t-sh"></i></button>`;
     const el = this.show(`<div class="screen shade menu3">
       <header class="m-top">
-        <div class="logo">${document.querySelector('.boot-logo')?.innerHTML || ''}<div>Slipstream<small>RACING</small></div></div>
+        <div class="logo">${document.querySelector('.boot-logo')?.innerHTML || ''}<div>GrandKarts<small>RACING</small></div></div>
         <span class="grow"></span>
         <div class="chip3 coins" title="Coins">${ICON2.coin}<b>${(p.coins ?? 0).toLocaleString()}</b></div>
         <button class="chip3 lvl" data-act="quests" title="Daily challenges"><span class="lv">LV <b>${lv.level}</b></span><span class="xbar"><i style="width:${Math.round(lv.frac * 100)}%"></i></span>${claimable ? `<em>${claimable}</em>` : ''}</button>
@@ -130,7 +130,7 @@ export const screens2 = {
           <div class="opts">${[3, 5].map((n) => `<button class="opt ${s.laps === n ? 'on' : ''}" data-lp="${n}" ${host ? '' : 'disabled'}>${n} laps</button>`).join('')}</div>
           ${party.status === 'lobby' ? (host ? '<button class="btn primary wide" id="st">Start race</button><div class="tiny dim">Everyone starts together after a short countdown.</div>' : '<div class="tiny dim">Waiting for the host to start…</div>') : `<div class="tiny dim">Status: ${party.status}</div>`}
           <div class="err" id="pe"></div></div></div>`;
-      $('#cp', el).onclick = () => { const url = location.origin + '/?party=' + code; navigator.clipboard?.writeText(`Join my Slipstream party: ${code}  ${url}`); this.coach.toast('Invite copied', 1000); };
+      $('#cp', el).onclick = () => { const url = location.origin + '/?party=' + code; navigator.clipboard?.writeText(`Join my GrandKarts party: ${code}  ${url}`); this.coach.toast('Invite copied', 1000); };
       const st = $('#st', el); if (st) st.onclick = async () => { const r = await api.partyStart(code, { pid: me }); if (!r.ok) $('#pe', el).textContent = r.error || 'Cannot start yet.'; };
     };
     const rootEl = draw('<div id="lobby"><div class="dim" style="padding:30px">Connecting…</div></div>');

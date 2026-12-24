@@ -1,4 +1,4 @@
-// Slipstream — app orchestration: boot, screen flow, race lifecycle, onboarding (test drive → skill check).
+// GrandKarts — app orchestration: boot, screen flow, race lifecycle, onboarding (test drive → skill check).
 import { Game } from './game.js';
 import { Input } from './input.js';
 import { Audio as GameAudio } from './audio.js';
@@ -333,7 +333,7 @@ async function boot() {
   let app;
   try { app = new App(); } catch (err) {
     console.error(err);
-    boot.querySelector('.boot-in').innerHTML = '<h2 style="font-family:var(--disp)">Can’t start the game</h2><p class="dim">Slipstream needs a browser with WebGL enabled.</p>'; return;
+    boot.querySelector('.boot-in').innerHTML = '<h2 style="font-family:var(--disp)">Can’t start the game</h2><p class="dim">GrandKarts needs a browser with WebGL enabled.</p>'; return;
   }
   window.slipstream = app;
   const kind = await store.restore().catch(() => null);

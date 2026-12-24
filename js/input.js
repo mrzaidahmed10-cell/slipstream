@@ -73,7 +73,7 @@ export class Input {
     let jump = k.has('KeyJ') || k.has('KeyN');
     let gUp = k.has('KeyX') || k.has('BracketRight'), gDn = k.has('KeyZ') || k.has('KeyQ') || k.has('BracketLeft');
     // keyboard steering ramps for finer control
-    const rate = steerT === 0 ? 14 : 7.5;
+    const rate = steerT === 0 ? 11 : 5.2;
     this.kbSteer += (steerT - this.kbSteer) * damp(rate, dt);
     let steer = Math.abs(this.kbSteer) < 0.01 ? 0 : this.kbSteer;
     if (k.has('ArrowUp') || k.has('ArrowDown') || k.has('ArrowLeft') || k.has('ArrowRight') || k.has('KeyW') || k.has('KeyA') || k.has('KeyS') || k.has('KeyD')) this.device = 'keyboard';
@@ -125,7 +125,7 @@ export class Input {
       if (g) g.style.setProperty('--p', this.gasV.toFixed(2)); if (b) b.style.setProperty('--p', this.brakeV.toFixed(2));
     }
 
-    s.steer = clamp(steer, -1, 1); s.throttle = thr; s.brake = brk; s.drift = !!drift; s.item = !!item; s.look = !!look; s.jump = !!jump; s.gearUp = !!gUp; s.gearDn = !!gDn; s.manual = !!this.manual;
+    s.steer = Math.sign(steer) * Math.pow(Math.min(1, Math.abs(steer)), 1.35); s.throttle = thr; s.brake = brk; s.drift = !!drift; s.item = !!item; s.look = !!look; s.jump = !!jump; s.gearUp = !!gUp; s.gearDn = !!gDn; s.manual = !!this.manual;
     s.reset = !!this.resetFlag; this.resetFlag = false;
     return s;
   }

@@ -1,4 +1,4 @@
-# Slipstream
+# GrandKarts (formerly Slipstream)
 
 A fast, drift-heavy kart racer for the browser. Three.js, no build step.
 
@@ -48,3 +48,12 @@ Real-time multiplayer later will need Workers + Durable Objects.
 - **Fix**: game no longer breaks when the player finishes a race (finished player kart had no autopilot and the sim crashed every frame).
 - **Speed**: ~20% higher top speeds (140-155 mph), stronger acceleration, aero downforce for high-speed grip.
 - **Phones**: landscape and portrait HUD/menu layouts, rotate hint.
+
+## v10–v11
+- Setup screen redesign, AI jumps/flips, night headlight cones, instant replay (results → Replay: play/pause, speed, scrub, auto/chase/trackside/orbit/heli cameras).
+- Handling: stiffer, less twitchy steering (slower keyboard ramp, expo curve, lower yaw gain, speed-sensitive lock).
+- Boost pad arrows now point (and scroll) in the direction of travel.
+- Rendering: soft shadows, 4× MSAA on medium and high.
+- Renamed GrandKarts; new favicon, app icons and manifest; red/gold grand-prix theme.
+- New track **Downtown Iowa City** (+ Hawkeye Cup): a hand-built street circuit inspired by the Clinton / Market / Gilbert / Burlington grid and the Old Capitol. It is NOT built from Google Earth or OSM data (not reachable from the build sandbox), so it is an approximation, not a survey.
+- Internal names (`SLIPSTREAM_KV`, `slipstream.*` localStorage keys) are unchanged on purpose so existing deployments and saves keep working.

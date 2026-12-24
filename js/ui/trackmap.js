@@ -152,11 +152,12 @@ function buildTerrain(L, t, W, H, dpr, theme, noise) {
         hh = a * (0.5 + (1 - pw[i]) * 2.2) + b * 0.22; const lake = c > 0.64 && pw[i] < 0.5 && pn[i] < 0.03; if (lake) { water[i] = 1; hh = 0.2; } hh = hh + (0.3 - hh) * ss(0.1, 0.55, pn[i]); break; }
       case 'beach': { const lv = pw[i] + (a - 0.5) * 0.5; aux[i] = lv; if (lv < 0.3) water[i] = 1; hh = lv > 0.3 ? 0.2 + b * 0.12 : 0; break; }
       case 'forest': { const ra = noise.fbm(x * fs * 0.9 + 70, y * fs * 0.9 + 70, 3), rv = Math.abs(ra - 0.5); aux[i] = rv; if (rv < 0.018 && pn[i] < 0.02) water[i] = 1; hh = a * 0.9 + b * 0.25; break; }
+      case 'town': hh = 0; break;
       case 'city': hh = 0; { const coast = y / gh + (a - 0.5) * 0.16 - pw[i] * 0.55; aux[i] = coast; if (coast > 0.8) water[i] = 1; } break;
     }
     h[i] = hh;
   }
-  const relief = { stadium: 6, desert: 3.2, winter: 3.4, beach: 4, forest: 4.2, city: 0 }[theme] * 5 * (1 / (rw * k * 0.25 + 1)) * 8;
+  const relief = { stadium: 6, desert: 3.2, winter: 3.4, beach: 4, forest: 4.2, city: 0, town: 0 }[theme] * 5 * (1 / (rw * k * 0.25 + 1)) * 8;
   const rel = relief * 0.12;
   const out = canvas(gw, gh), og = out.getContext('2d'), img = og.createImageData(gw, gh), D = img.data;
   const stripeW = 10 * k;
@@ -186,6 +187,9 @@ function buildTerrain(L, t, W, H, dpr, theme, noise) {
       case 'forest': {
         col = mx(PAL.MOSS, PAL.MOSS2, a * 1.1 + b * 0.3 - 0.1); col = add(col, (b - 0.5) * 20); col = mx(col, PAL.DIRT, ss(0.15, 0.4, P) * 0.7);
         if (water[i]) col = mx(PAL.RIVER, hex('#58b3b4'), b); else col = mx(col, hex('#14301c'), (1 - ss(0.01, 0.07, aux[i])) * 0.5); break; }
+      case 'town': {
+        const cs = 70 * k, ss0 = 10 * k, px = ((x + 5 * k) % cs + cs) % cs, py = ((y + 9 * k) % cs + cs) % cs, street = px < ss0 || py < ss0;
+        col = street ? mx(hex('#9a9690'), hex('#8c8a86'), b) : mx(hex('#b46a4e'), hex('#6f9a58'), ss(0.45, 0.6, a)); break; }
       default: { // city
         const cs = 82 * k, ss0 = 11 * k, px = ((x + 5 * k) % cs + cs) % cs, py = ((y + 9 * k) % cs + cs) % cs, street = px < ss0 || py < ss0;
         col = street ? mx(PAL.STREET, hex('#363e74'), b) : mx(PAL.PLAZA, hex('#222a58'), b);
@@ -229,7 +233,7 @@ function scenery(g, L, t, theme, T, dpr, rnd) {
     for (const i of picks) { if (used.some((u) => Math.min(Math.abs(u - i), N - Math.abs(u - i)) < 70) || used.length >= 6) continue; used.push(i); }
     for (const i of used) for (const side of [1, -1]) { if (side === -1 && used.indexOf(i) % 2) continue; stand(g, L, t, i, side * (t.def.width / 2 + t.def.wallGap + 14), 18, dpr, rnd); }
   }
-  if (theme === 'city') cityBlocks(g, L, t, T, dpr, rnd, free);
+  if (theme === 'city' || theme === 'town') cityBlocks(g, L, t, T, dpr, rnd, free);
   items.sort((a, b) => a[0] - b[0]);
   for (const [, spr, x, y, sz] of items) g.drawImage(spr, x - sz * 0.45, y - sz * 0.43, sz, sz);
   if (theme === 'beach') { // umbrellas + boats
@@ -319,7 +323,7 @@ function pill(g, x, y, text, bg, fg, size = 10, border) {
 }
 
 // ------------------------------------------------------------------ main painter
-const BARRIER = { stadium: ['#d8e0f0', '#e03a4a'], desert: ['#c9965a', '#a8733c'], winter: ['#f2f8ff', '#b8cde8'], beach: ['#fff4dc', '#e8c58a'], forest: ['#7a5a38', '#5a4028'], city: ['#9aa6c8', '#6a76a0'] };
+const BARRIER = { stadium: ['#d8e0f0', '#e03a4a'], desert: ['#c9965a', '#a8733c'], winter: ['#f2f8ff', '#b8cde8'], beach: ['#fff4dc', '#e8c58a'], forest: ['#7a5a38', '#5a4028'], city: ['#9aa6c8', '#6a76a0'], town: ['#e8e0d0', '#b5472f'] };
 
 export function mapCanvas(trackId, w = 640, h = 400, { numbers = true, labels = true, dpr = 2, scenery: sceneryOn = true } = {}) {
   const t = getTrack(trackId), theme = t.theme in BARRIER ? t.theme : 'stadium', W = Math.round(w * dpr), H = Math.round(h * dpr);
@@ -349,7 +353,7 @@ export function mapCanvas(trackId, w = 640, h = 400, { numbers = true, labels = 
   // barriers
   g.strokeStyle = 'rgba(10,14,30,.9)'; g.lineWidth = rwp + bw * 2 + 2; stroke(centre, true);
   g.strokeStyle = b1; g.lineWidth = rwp + bw * 2; stroke(centre, true);
-  if (theme === 'stadium' || theme === 'city') { g.strokeStyle = b2; g.lineWidth = rwp + bw * 2; g.setLineDash([bw * 2.2, bw * 2.2]); g.lineCap = 'butt'; stroke(centre, true); g.setLineDash([]); g.lineCap = 'round'; }
+  if (theme === 'stadium' || theme === 'city' || theme === 'town') { g.strokeStyle = b2; g.lineWidth = rwp + bw * 2; g.setLineDash([bw * 2.2, bw * 2.2]); g.lineCap = 'butt'; stroke(centre, true); g.setLineDash([]); g.lineCap = 'round'; }
   else { g.strokeStyle = b2; g.lineWidth = rwp + bw * 1.1; stroke(centre, true); }
   // sector-tinted neon guard line
   const sb = sectorBounds(t);
