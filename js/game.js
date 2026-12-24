@@ -43,6 +43,8 @@ const SURFACE_FX = {
   beach: { dust: '#f0d79a' }, forest: { dust: '#7a6040' }, city: { dust: '#8a90a8' },
 };
 
+const REPLAY_FIELDS = ['x', 'z', 'h', 'y', 'speed', 'slip', 'yaw', 'steer', 'driftState', 'driftDir', 'boostT', 'boostPow', 'air', 'flipP', 'flipR', 'aLon', 'landT', 'bumpT', 'spinT', 'spinAng', 'invulnT', 'shieldT', 'ghostT', 'hopT', 'wallHit', 'out'];
+
 export class Game {
   constructor(canvas, { input, audio, settings }) {
     this.canvas = canvas; this.input = input; this.audio = audio; this.settings = settings;
@@ -104,6 +106,7 @@ export class Game {
   stopLoopSounds() { this.audio.stopEngine(); }
 
   async buildScene(trackId, tod = 'default') {
+    this.dark = tod === 'night' || (tod === 'default' && (getTrack(trackId).theme === 'city'));
     const track = getTrack(trackId);
     this.scene = new THREE.Scene();
     this.world = buildWorld(track, { quality: this.settings.quality, renderer: this.renderer, tod });
@@ -118,10 +121,24 @@ export class Game {
     return track;
   }
 
+  // additive headlight cones (cheap: no real lights, so no shader recompiles)
+  addBeams(v) {
+    if (!Game._beamTex) {
+      const c = document.createElement('canvas'); c.width = 4; c.height = 64; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 64);
+      gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,.12)'); gr.addColorStop(0.92, 'rgba(255,255,255,.4)'); gr.addColorStop(1, 'rgba(255,255,255,.1)'); g.fillStyle = gr; g.fillRect(0, 0, 4, 64);
+      Game._beamTex = new THREE.CanvasTexture(c); Game._beamGeo = new THREE.ConeGeometry(1.9, 17, 16, 1, true).translate(0, -8.5, 0).rotateX(-Math.PI / 2);
+      Game._beamMat = new THREE.MeshBasicMaterial({ map: Game._beamTex, color: '#fff0c4', transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    }
+    const grp = new THREE.Group();
+    for (const sx of [-0.55, 0.55]) { const m = new THREE.Mesh(Game._beamGeo, Game._beamMat); m.position.set(sx, 0.5, 1.9); m.rotation.x = 0.1; m.renderOrder = 3; grp.add(m); }
+    v.root.add(grp); v.beams = grp;
+  }
+
   makeKartVisual(k) {
     const paint = PAINT_BY_ID[k.color] || { color: k.color, accent: '#ffffff' };
     const v = createVehicle(k.vehicle, { color: paint.color, accent: paint.accent, stripe: k.stripe, number: (k.look && k.look.number) || k.number, look: k.look });
     this.scene.add(v.root);
+    if (this.dark) this.addBeams(v);
     // blob shadow for low quality
     const vis = { v, px: k.x, pz: k.z, ph: k.h, hop: 0, spin: 0, tilt: 0, pitch: 0, last: { x: k.x, z: k.z, h: k.h } };
     this.visuals.set(k.id, vis);
@@ -131,7 +148,7 @@ export class Game {
   // ------------------------------------------------------------ race
   async startRace(cfg) {
     this.clearScene();
-    this.mode = 'race'; this.cfg = cfg; this.resultsSent = false; this.finishTimer = 0; this.paused = false;
+    this.mode = 'race'; this.cfg = cfg; this.resultsSent = false; this.finishTimer = 0; this.paused = false; this.rec = { f: [], t: [], n: 0 }; this.replay = null;
     const track = await this.buildScene(cfg.trackId, cfg.tod || 'default');
     const wkind = pickWeather(cfg.weather, track.theme, cfg.seed ?? 1); cfg.weatherKind = wkind;
     if (cfg.weather !== 'none') {
@@ -287,6 +304,7 @@ export class Game {
     if (!this.scene) return;
     const t = now / 1000;
     if (this.mode === 'garage') { this.updateGarage(dt, t); this.post.render(this.scene, this.camera, dt); return; }
+    if (this.replay) { this.replayTick(dt, t); return; }
     if (this.paused) { this.renderFrame(0, t, 1); return; }
     this.acc += dt * this.timeScale;
     let steps = 0;
@@ -295,6 +313,7 @@ export class Game {
       for (const k of race.karts) { k.px = k.x; k.pz = k.z; k.ph = k.h; }
       if (race.player && this.mode === 'race') Object.assign(race.input, this.input.poll(DT));
       race.step(DT);
+      if (this.rec && this.rec.f.length < 12000 && (this.rec.n++ & 1) === 0) this.recordFrame(race);
       this.cfg.onStep?.(race, DT);
       this.handleEvents(race.drain());
       this.acc -= DT; steps++;
@@ -514,6 +533,58 @@ export class Game {
   }
   setCameraMode(m) { this.camMode = clamp(m | 0, 0, CAM_MODES.length - 1); this.cam.init = false; }
 
+  // ---- instant replay: 30 Hz recording of every kart's pose/dynamics, played back through the normal visuals
+  recordFrame(race) {
+    const F = REPLAY_FIELDS, n = F.length, a = new Float32Array(race.karts.length * n);
+    race.karts.forEach((k, i) => { for (let j = 0; j < n; j++) { const v = k[F[j]]; a[i * n + j] = v === true ? 1 : v === false || v == null ? 0 : v; } });
+    this.rec.f.push(a); this.rec.t.push(race.time);
+  }
+  hasReplay() { return !!(this.rec && this.rec.f.length > 60 && this.mode === 'race'); }
+  startReplay() {
+    if (!this.hasReplay()) return false;
+    const F = REPLAY_FIELDS; this.replaySaved = this.race.karts.map((k) => F.map((f) => k[f]));
+    this.replay = { t: 0, speed: 1, paused: false, cam: 0, auto: true, dur: (this.rec.f.length - 1) / 30, pick: -99, anchor: new THREE.Vector3() };
+    this.audio.stopEngine(); return true;
+  }
+  stopReplay() {
+    if (!this.replay) return; const F = REPLAY_FIELDS;
+    this.race.karts.forEach((k, i) => { F.forEach((f, j) => { k[f] = this.replaySaved[i][j]; }); k.px = k.x; k.pz = k.z; k.ph = k.h; });
+    this.replay = null; this.cam.init = false; this.camera.rotation.z = 0;
+    if (this.camera.fov !== this.camBaseFov && this.camBaseFov) { this.camera.fov = this.camBaseFov; this.camera.updateProjectionMatrix(); }
+  }
+  replayTick(dt, t) {
+    const r = this.replay, F = REPLAY_FIELDS, n = F.length;
+    if (!r.paused) r.t = Math.min(r.dur, r.t + dt * r.speed);
+    if (r.auto) { const c = Math.floor(r.t / 4.5) % 4; r.cam = c; }
+    const fi = r.t * 30, a = Math.min(this.rec.f.length - 1, Math.floor(fi)), b = Math.min(this.rec.f.length - 1, a + 1), u = fi - a, A = this.rec.f[a], B = this.rec.f[b];
+    this.race.karts.forEach((k, i) => {
+      for (let j = 0; j < n; j++) {
+        const f = F[j], va = A[i * n + j], vb = B[i * n + j];
+        if (f === 'out' || f === 'air' || f === 'driftState' || f === 'driftDir') k[f] = f === 'out' || f === 'air' ? !!va : va;
+        else if (f === 'h') k.h = va + wrapPi(vb - va) * u;
+        else k[f] = va + (vb - va) * u;
+      }
+      k.px = k.x; k.pz = k.z; k.ph = k.h;
+    });
+    this.renderFrame(dt, t, 1);
+  }
+  replayCamera(dt, t) {
+    const r = this.replay, cam = this.camera, k = this.focusKart(), vis = this.visuals.get(k.id); if (!vis) return;
+    const kp = vis.v.root.position, fx = Math.sin(k.h), fz = Math.cos(k.h);
+    this.camBaseFov = this.camBaseFov || cam.fov;
+    cam.up.set(0, 1, 0); let fov = 52;
+    if (r.cam === 1) { // trackside: hold a spot ahead & to the side, re-pick every few seconds
+      if (r.t - r.pick > 4.4 || r.t < r.pick) { r.pick = r.t; r.anchor.set(kp.x + fx * 34 + fz * 13, 1.9, kp.z + fz * 34 - fx * 13); }
+      cam.position.lerp(r.anchor, 1 - Math.exp(-dt * 12)); cam.lookAt(kp.x, kp.y + 0.7, kp.z);
+      fov = 28 + Math.min(20, cam.position.distanceTo(kp) * 0.25);
+    } else if (r.cam === 2) { // orbit
+      const ang = t * 0.7; cam.position.set(kp.x + Math.sin(ang) * 7.5, kp.y + 2.4, kp.z + Math.cos(ang) * 7.5); cam.lookAt(kp.x, kp.y + 0.7, kp.z); fov = 55;
+    } else { // helicopter
+      cam.position.set(kp.x - fx * 12, kp.y + 22, kp.z - fz * 12); cam.lookAt(kp.x + fx * 4, kp.y, kp.z + fz * 4); fov = 58;
+    }
+    if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 6 + 0.001); cam.updateProjectionMatrix(); }
+  }
+
   // ---- photo mode (free orbit around the focused car while paused)
   startPhoto() { const k = this.focusKart(); this.photo = { yaw: k.h + Math.PI + 0.5, pitch: 0.22, dist: 7.5, fov: 48, h: 0, roll: 0 }; this.photoFilter('none'); }
   stopPhoto() { this.photo = null; this.cam.init = false; this.camera.rotation.z = 0; if (this.track) this.post.look(POST_LOOK[this.track.theme] || POST_LOOK.stadium); }
@@ -533,6 +604,7 @@ export class Game {
   }
   updateCamera(dt, t, alpha) {
     if (this.photo) return this.photoCamera();
+    if (this.replay && this.replay.cam !== 0) return this.replayCamera(dt, t);
     const cam = this.camera, c = this.cam, race = this.race;
     { const o = this.orbit; if (!o.drag) { const k2 = 1 - Math.exp(-(dt || 0.016) * 4.5); o.yaw -= o.yaw * k2; o.pitch -= o.pitch * k2; } }
     const k = this.focusKart();

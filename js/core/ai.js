@@ -119,5 +119,14 @@ export function aiInput(k, race, dt) {
     if (use) { item = true; ai.itemT = 0.5 + rnd() * 1.2 * (1.3 - sk); } else ai.itemT = 0.35;
   }
 
-  return { steer, throttle, brake, drift, item, reset: false };
+  // --- show-off: confident AI occasionally jump on long straights and barrel-roll
+  let jump = false;
+  if (k.air) {
+    throttle = 0; brake = 0;
+    const fl = ai.flipDir && k.airT < 0.62; drift = !!fl; steer = fl ? ai.flipDir : 0;
+  } else if (!k.auto && sk >= 0.5 && k.jumpCd <= 0 && race.state === 'racing' && speed > 0.6 * P.vmax && !drift && rnd() < dt * 0.1 * sk) {
+    let kk = 0; for (let d = 0; d <= 60; d += 6) kk = Math.max(kk, Math.abs(T.K[(k.idx + Math.round(d / T.step)) % N]));
+    if (kk < 0.0022 && k.surface === 'road') { jump = true; ai.flipDir = rnd() < 0.6 ? (rnd() < 0.5 ? -1 : 1) : 0; }
+  }
+  return { steer, throttle, brake, drift, item, jump, reset: false };
 }

@@ -276,7 +276,7 @@ export class Race {
     }
     if (k.air) {
       k.airT += dt; k.vy -= JUMP.g * dt; k.y += k.vy * dt;
-      const trick = k.isPlayer && inp.drift;
+      const trick = !!inp.drift;
       if (!trick) { // self-righting assist: finish whichever rotation is closest, so a released flip still lands
         k.flipR += (Math.round(k.flipR / TAU) * TAU - k.flipR) * Math.min(1, dt * 5); k.flipP += (Math.round(k.flipP / TAU) * TAU - k.flipP) * Math.min(1, dt * 5);
       }

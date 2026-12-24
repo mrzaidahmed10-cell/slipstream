@@ -27,9 +27,7 @@ function trackDetail(id, p) {
   return `<div class="d-banner" style="--acc:${ACC[d.theme]}"><img src="${trackThumb(id)}" alt=""><div class="d-title"><div class="tiny" style="letter-spacing:.2em;color:var(--acc)">${d.theme.toUpperCase()}</div><h2>${esc(d.name)}</h2>${stars(d.difficulty)}</div></div>
     <p class="dim small" style="margin:10px 0">${esc(d.blurb)}</p>
     <div class="d-stats"><div><b>${(t.length / 1000).toFixed(2)}<small> km</small></b><span>Length</span></div><div><b>${b.lap ? fmtTime(b.lap) : '—'}</b><span>Your best lap</span></div><div><b>${t.pads.length}</b><span>Boost pads</span></div><div><b>${t.itemRows.reduce((a, r) => a + r.lanes.length, 0)}</b><span>Item boxes</span></div></div>
-    <div class="row wrap" style="gap:6px;margin:10px 0">${zs.length ? zs.map((z) => `<span class="chip"><i class="dot" style="background:${ZONE_COLORS[z]}"></i>${ZNAME[z]}</span>`).join('') : '<span class="chip">Clean tarmac</span>'}</div>
-    <img class="d-map" src="${trackMap(id)}" alt="Track map of ${esc(d.name)}">
-    <div class="legend"><span><i style="background:#ffd23f"></i>Boost pad</span><span><i style="background:linear-gradient(135deg,#ff5fa8,#34e0ff)"></i>Item box</span><span><i class="n">1</i>Corner</span></div>`;
+    <div class="row wrap" style="gap:6px;margin:8px 0 4px">${zs.length ? zs.map((z) => `<span class="chip"><i class="dot" style="background:${ZONE_COLORS[z]}"></i>${ZNAME[z]}</span>`).join('') : '<span class="chip">Clean tarmac</span>'}</div>`;
 }
 
 export const screens = {
@@ -273,31 +271,35 @@ export const screens = {
     opts.difficulty = opts.difficulty || 'auto';
     const title = { elim: 'Elimination', quick: 'Quick race', time: 'Time trial', gp: 'Grand Prix', team: 'Team battle' }[mode];
     this.demoOff();
-    const el = this.show(`<div class="screen shade-full">
-      <div class="top">${back()}<div><h2>${title}</h2><div class="dim small">${{ elim: 'Every 17 seconds the racer in last place is knocked out. Be the last one standing.', quick: 'Choose a track.', team: 'Your team earns points for every finishing place. Highest team total wins.', time: 'Just you and the clock. Chase a personal best.', gp: 'Three races, one cup. Points decide the champion.' }[mode]}</div></div></div>
-      <div id="pick"></div>
-      <div class="row wrap" style="gap:22px;margin:18px 0 90px" id="opts"></div>
-      <div style="position:sticky;bottom:0;padding-top:14px;margin-top:auto;background:linear-gradient(0deg,rgba(5,8,20,.95) 60%,transparent)"><button class="btn primary wide" id="go" style="max-width:420px">Start</button></div></div>`);
+    const el = this.show(`<div class="screen shade-full setup2">
+      <div class="top">${back()}<div><h2>${title}</h2><div class="dim small">${{ elim: 'Every 17 seconds the racer in last place is knocked out.', quick: 'Pick a track, tune the race, go.', team: 'Team points decide the winner.', time: 'Just you and the clock.', gp: 'Three races, one cup. Points decide the champion.' }[mode]}</div></div></div>
+      <div class="setup-cols"><div class="setup-left" id="pick"></div>
+      <aside class="panel detail"><div class="dscroll"><div id="dtl"></div><div id="opts" class="orows"></div></div><button class="btn primary wide" id="go">Start</button></aside></div></div>`);
     const draw = () => {
       if (mode === 'gp') {
-        $('#pick', el).innerHTML = `<div class="grid-tracks" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr))">${CUPS.map((c) => `<button class="tcard ${opts.cup === c.id ? 'sel' : ''}" data-cup="${c.id}"><div style="display:grid;grid-template-columns:repeat(3,1fr)">${c.tracks.map((t) => `<img src="${trackThumb(t, 240, 150)}" alt="" style="aspect-ratio:8/5">`).join('')}</div><div class="tb"><b>${c.name}</b><span class="dim small">${c.tracks.map(trackName).join(' · ')}</span></div></button>`).join('')}</div>`;
+        const cup = CUPS.find((c) => c.id === opts.cup) || CUPS[0];
+        $('#pick', el).innerHTML = `<div class="grid-tracks" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${CUPS.map((c) => `<button class="tcard ${opts.cup === c.id ? 'sel' : ''}" data-cup="${c.id}"><div style="display:grid;grid-template-columns:repeat(3,1fr)">${c.tracks.map((t) => `<img src="${trackThumb(t.replace('~m', ''), 240, 150)}" alt="" style="aspect-ratio:8/5${t.endsWith('~m') ? ';transform:scaleX(-1)' : ''}">`).join('')}</div><div class="tb"><b>${esc(c.name)}</b><div class="tiny dim">${c.tracks.map((t) => trackName(t)).join(' · ')}</div></div></button>`).join('')}</div>`;
+        $('#dtl', el).innerHTML = `<div class="tiny" style="letter-spacing:.2em;color:var(--cyan)">CUP</div><h2 style="margin:2px 0 8px;font:700 italic 26px var(--disp)">${esc(cup.name.toUpperCase())}</h2>${cup.tracks.map((t, i) => `<div class="cuprow"><i>${i + 1}</i><span>${esc(trackName(t))}</span></div>`).join('')}`;
       } else {
-        $('#pick', el).innerHTML = `<div class="setup-cols"><div class="setup-left"><div class="grid-tracks compact">${RACE_TRACKS.map((t) => {
+        $('#pick', el).innerHTML = `<div class="grid-tracks compact">${RACE_TRACKS.map((t) => {
           const b = p.bests[t.id] || {};
-          return `<button class="tcard ${opts.track === t.id ? 'sel' : ''}" data-track="${t.id}" style="--acc:${ACC[t.theme]}"><img src="${trackThumb(t.id, 320, 180)}" alt="" loading="lazy"><div class="tb"><div class="row"><b>${esc(t.name)}</b><span class="grow"></span>${stars(t.difficulty)}</div>${b.lap ? `<div class="tiny" style="margin-top:2px;color:var(--gold)">BEST ${fmtTime(b.lap)}</div>` : ''}</div></button>`;
-        }).join('')}</div></div><aside class="panel detail" id="detail">${trackDetail(opts.track, p)}</aside></div>`;
+          return `<button class="tcard ${opts.track === t.id ? 'sel' : ''}" data-track="${t.id}" style="--acc:${ACC[t.theme]}"><img src="${trackThumb(t.id, 320, 180)}" alt=""><div class="tb"><div class="row"><b>${esc(t.name)}</b><span class="grow"></span>${stars(t.difficulty)}</div>${b.lap ? `<div class="tiny" style="margin-top:2px;color:var(--gold)">BEST ${fmtTime(b.lap)}</div>` : ''}</div></button>`;
+        }).join('')}</div>`;
+        $('#dtl', el).innerHTML = trackDetail(opts.track, p);
       }
-      const sl = $('.setup-left', el), ob = $('#opts', el); if (sl && ob && ob.parentNode !== sl) sl.appendChild(ob);
       const o = [];
-      if (mode !== 'elim') o.push(`<div><div class="sect">Laps</div><div class="opts">${[3, 5].map((n) => `<button class="opt ${opts.laps === n ? 'on' : ''}" data-laps="${n}">${n} laps</button>`).join('')}</div></div>`);
-
-      if (mode === 'team') o.push(`<div><div class="sect">Format</div><div class="opts">${['1v1', '2v2', '3v3'].map((m) => `<button class="opt ${opts.team === m ? 'on' : ''}" data-team="${m}">${m}</button>`).join('')}</div><div class="tiny dim" style="margin-top:6px">${{ '1v1': 'Head-to-head duel.', '2v2': 'You + 1 AI teammate vs 2 rivals.', '3v3': 'You + 2 AI teammates vs 3 rivals.' }[opts.team]}</div></div>`);
-      if (mode !== 'gp') o.push(`<div><div class="sect">Layout</div><div class="opts"><button class="opt ${!opts.mirror ? 'on' : ''}" data-mir="0">Normal</button><button class="opt ${opts.mirror ? 'on' : ''}" data-mir="1">Mirror</button></div></div>`);
-      if (mode !== 'gp') o.push(`<div><div class="sect">Time of day</div><div class="opts">${[['default', 'Track default'], ['noon', 'Noon'], ['dusk', 'Dusk'], ['night', 'Night']].map(([k, l]) => `<button class="opt ${opts.tod === k ? 'on' : ''}" data-tod="${k}">${l}</button>`).join('')}</div></div>`);
-      if (mode !== 'gp') o.push(`<div><div class="sect">Weather</div><div class="opts">${[['auto', 'Auto'], ['clear', 'Clear'], ['rain', 'Rain'], ['storm', 'Storm'], ['snow', 'Snow'], ['fog', 'Fog']].map(([k, l]) => `<button class="opt ${opts.weather === k ? 'on' : ''}" data-wx="${k}">${l}</button>`).join('')}</div></div>`);
+      const R = (label, body, note = '') => `<div class="orow"><label>${label}</label><div class="seg">${body}</div>${note ? `<div class="onote">${note}</div>` : ''}</div>`;
+      const B = (attr, val, on, text) => `<button class="opt ${on ? 'on' : ''}" data-${attr}="${val}">${text}</button>`;
+      if (mode !== 'elim' && mode !== 'gp') o.push(R('Laps', [3, 5].map((n) => B('laps', n, opts.laps === n, n)).join('')));
+      if (mode === 'team') o.push(R('Format', ['1v1', '2v2', '3v3'].map((m) => B('team', m, opts.team === m, m)).join(''), { '1v1': 'Head-to-head duel.', '2v2': 'You + 1 AI teammate vs 2 rivals.', '3v3': 'You + 2 AI teammates vs 3 rivals.' }[opts.team]));
       if (mode !== 'time') {
-        o.push(`<div><div class="sect">Rival difficulty</div><div class="opts">${DIFFICULTIES.map((d) => `<button class="opt ${opts.difficulty === d.id ? 'on' : ''}" data-diff="${d.id}">${d.name}${d.id === 'auto' ? `<small>${classFor(p.rating).name}</small>` : ''}</button>`).join('')}</div><div class="tiny dim" style="margin-top:6px">${DIFFICULTIES.find((d) => d.id === opts.difficulty).blurb}</div></div>`);
-        o.push(`<div><div class="sect">Items</div><div class="opts"><button class="opt ${opts.items ? 'on' : ''}" data-items="1">On</button><button class="opt ${!opts.items ? 'on' : ''}" data-items="0">Off</button></div></div>`);
+        o.push(R('Rivals', DIFFICULTIES.map((d) => B('diff', d.id, opts.difficulty === d.id, d.id === 'auto' ? 'Auto' : d.name)).join(''), DIFFICULTIES.find((d) => d.id === opts.difficulty).blurb + (opts.difficulty === 'auto' ? ` (${classFor(p.rating).name})` : '')));
+        o.push(R('Items', B('items', 1, opts.items, 'On') + B('items', 0, !opts.items, 'Off')));
+      }
+      if (mode !== 'gp') {
+        o.push(R('Layout', B('mir', 0, !opts.mirror, 'Normal') + B('mir', 1, opts.mirror, 'Mirror')));
+        o.push(R('Time', [['default', 'Default'], ['noon', 'Noon'], ['dusk', 'Dusk'], ['night', 'Night']].map(([k, l]) => B('tod', k, opts.tod === k, l)).join('')));
+        o.push(R('Weather', [['auto', 'Auto'], ['clear', 'Clear'], ['rain', 'Rain'], ['storm', 'Storm'], ['snow', 'Snow'], ['fog', 'Fog']].map(([k, l]) => B('wx', k, opts.weather === k, l)).join('')));
       }
       $('#opts', el).innerHTML = o.join('');
       $('#go', el).textContent = mode === 'gp' ? 'Start cup' : mode === 'elim' ? 'Start elimination' : 'Start race';
@@ -354,11 +356,11 @@ export const screens = {
         ${summary?.career ? `<div class="panel pad career-res"><div class="row"><b style="font:700 18px var(--disp)">${esc(summary.career.ev.name.toUpperCase())}</b><span class="grow"></span><span class="stars">${[0, 1, 2].map((i) => `<i class="${summary.career.passed.filter(Boolean).length > i ? 'on' : ''}">★</i>`).join('')}</span></div>${summary.career.ev.objs.map((o, i) => `<div class="rl ${summary.career.passed[i] ? 'okk' : 'nok'}"><span>${summary.career.passed[i] ? '✓' : '✕'} ${esc(o.text)}</span></div>`).join('')}${summary.career.newStars ? `<div class="rl xp"><span>New stars</span><b>+${summary.career.newStars} ★ · +${summary.career.coins} coins</b></div>` : '<div class="rl"><span class="dim">No new stars this time — best stars are kept.</span></div>'}${summary.career.tierCleared.map((t) => `<div class="lvup">${esc(t.toUpperCase())} TIER CLEARED</div>`).join('')}${summary.career.unlocked.map((v) => `<div class="qdone">🎁 Free car unlocked: ${esc(v)} — see Garage</div>`).join('')}</div>` : ''}
         ${summary?.ach?.length ? `<div class="panel pad rewards"><b style="font:700 18px var(--disp)">ACHIEVEMENTS</b>${summary.ach.map((a) => `<div class="rl"><span>🏆 ${esc(a.name)} — ${esc(a.desc)}</span><b>+${a.coins}</b></div>`).join('')}</div>` : ''}
         ${coachNote ? `<div class="dim small">${coachNote}</div>` : ''}
-        <div class="row wrap">${careerEv ? `<button class="btn primary" data-act="again">Retry</button><button class="btn" data-act="career">Back to Career</button>` : gp ? `<button class="btn primary" data-act="next">${gp.raceNo < gp.of ? 'Next race' : 'See cup results'}</button>` : `<button class="btn primary" data-act="again">Race again</button>`}<button class="btn" data-act="menu">Menu</button></div>
+        <div class="row wrap">${careerEv ? `<button class="btn primary" data-act="again">Retry</button><button class="btn" data-act="career">Back to Career</button>` : gp ? `<button class="btn primary" data-act="next">${gp.raceNo < gp.of ? 'Next race' : 'See cup results'}</button>` : `<button class="btn primary" data-act="again">Race again</button>`}<button class="btn" data-act="menu">Menu</button>${this.game.hasReplay?.() ? `<button class="btn ghost" data-act="replay">${ICON.play || '▶'} Replay</button>` : ''}</div>
       </div></div>`);
     this.setBack(null);
     if (me.place <= 3 && cfg.raceMode !== 'time') { confetti(); this.audio.sfx('win'); } else if (cfg.raceMode !== 'time' && me.place > 5) this.audio.sfx('lose');
-    this.bind(el, { again: () => this.restartRace(true), next: () => gp.next(), menu: () => { gp ? this.cup = null : 0; this.screenMenu(); }, career: () => this.screenCareer() });
+    this.bind(el, { again: () => this.restartRace(true), next: () => gp.next(), menu: () => { gp ? this.cup = null : 0; this.screenMenu(); }, career: () => this.screenCareer(), replay: () => this.watchReplay() });
     $('.btn.primary', el).focus();
   },
   screenCupResults(cup) {

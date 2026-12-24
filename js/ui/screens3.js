@@ -79,4 +79,28 @@ export const screens3 = {
     if (!this.photoOn) return; this.photoOn = false; $('#photo')?.remove(); this.game.stopPhoto(); this.hud.show(true);
     this.paused = false; this.showPause();
   },
+
+  // ------------------------------------------------------------ instant replay
+  watchReplay() {
+    const g = this.game, scr = document.querySelector('.res-wrap')?.closest('.screen'); if (!g.startReplay()) return;
+    if (scr) scr.style.visibility = 'hidden';
+    const r = g.replay, w = document.createElement('div'); w.id = 'replay'; w.className = 'replay';
+    w.innerHTML = `<div class="rp-tag">REPLAY</div><div class="rp-bar"><button id="rp-play" class="rp-b" title="Play / pause">❚❚</button><input id="rp-seek" type="range" min="0" max="1000" value="0"><span id="rp-time">0:00</span>
+      <div class="seg" id="rp-spd"><button class="opt" data-s="0.25">¼×</button><button class="opt on" data-s="1">1×</button><button class="opt" data-s="2">2×</button></div>
+      <div class="seg" id="rp-cam">${['Auto', 'Chase', 'Trackside', 'Orbit', 'Heli'].map((c, i) => `<button class="opt ${i === 0 ? 'on' : ''}" data-c="${i}">${c}</button>`).join('')}</div>
+      <button class="btn primary" id="rp-exit">Done</button></div>`;
+    document.body.appendChild(w); this.setBack(() => this.exitReplay());
+    const seek = $('#rp-seek', w), tm = $('#rp-time', w), play = $('#rp-play', w);
+    $('#rp-play', w).onclick = () => { r.paused = !r.paused; play.textContent = r.paused ? '▶' : '❚❚'; };
+    seek.oninput = () => { r.t = (seek.value / 1000) * r.dur; r.pick = -99; };
+    $('#rp-spd', w).onclick = (e) => { const b = e.target.closest('[data-s]'); if (!b) return; r.speed = +b.dataset.s; $$('#rp-spd .opt', w).forEach((o) => o.classList.toggle('on', o === b)); };
+    $('#rp-cam', w).onclick = (e) => { const b = e.target.closest('[data-c]'); if (!b) return; const c = +b.dataset.c; r.auto = c === 0; if (c) r.cam = c - 1; $$('#rp-cam .opt', w).forEach((o) => o.classList.toggle('on', o === b)); };
+    $('#rp-exit', w).onclick = () => this.exitReplay();
+    this._rpTimer = setInterval(() => { if (!document.body.contains(w)) return; if (!r.paused) seek.value = (r.t / r.dur) * 1000; const s = Math.floor(r.t); tm.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); if (r.t >= r.dur && !r.paused) { r.t = 0; r.pick = -99; } }, 120);
+  },
+  exitReplay() {
+    clearInterval(this._rpTimer); $('#replay')?.remove(); this.game.stopReplay();
+    const scr = document.querySelector('.res-wrap')?.closest('.screen'); if (scr) scr.style.visibility = '';
+    this.setBack(() => this.screenMenu());
+  },
 };

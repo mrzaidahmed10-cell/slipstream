@@ -27,7 +27,7 @@ for (const t0 of RACE_TRACKS.flatMap((t) => [t, { id: t.id + '~m' }])) {
     const r = run(t.id, 2, [sk, sk, sk, sk]);
     const k = r.race.karts[0];
     const best = k.lapTimes.length ? Math.min(...k.lapTimes) : NaN;
-    row.push(`sk${sk}: lap ${best.toFixed(1)}s fin=${r.race.karts.filter((x) => x.finished).length}/4 rs=${r.resets} wall=${r.walls} db=${r.boosts}`);
+    row.push(`sk${sk}: lap ${best.toFixed(1)}s fin=${r.race.karts.filter((x) => x.finished).length}/4 rs=${r.resets} wall=${r.walls} db=${r.boosts} jmp=${r.race.karts.reduce((a, x) => a + x.stats.jumps, 0)} flp=${r.race.karts.reduce((a, x) => a + x.stats.flips, 0)}`);
   }
   console.log(t.id.padEnd(8), (track.length | 0) + 'm', '|', row.join(' | '));
 }
