@@ -60,11 +60,11 @@ export const TRACK_DEFS = [
     ctrl: [[0, 0], [0, 90], [20, 160], [80, 195], [150, 175], [175, 115], [140, 60], [85, 35], [75, -25], [120, -75], [190, -90], [250, -50], [285, 10], [275, 85], [235, 140], [250, 205], [310, 235], [320, 300], [270, 345], [195, 335], [150, 290], [95, 300], [40, 340], [-30, 330], [-70, 280], [-60, 215], [-100, 160], [-170, 150], [-215, 100], [-205, 35], [-150, -10], [-140, -80], [-100, -140], [-40, -165], [0, -130], [0, -60]],
   },
   {
-    id: 'iowacity', name: 'Downtown Iowa City', theme: 'town', laps: 3, width: 24, wallGap: 5, scale: 1,
-    blurb: 'A street circuit round the Old Capitol: Clinton, Market, Gilbert and Burlington, with a Ped Mall chicane.',
+    id: 'iowacity', name: 'Downtown Iowa City', theme: 'town', mirror: true, laps: 3, width: 24, wallGap: 5, scale: 1,
+    blurb: 'Clinton, Market, Gilbert and College Street, laid out from real downtown coordinates: Old Capitol, the Ped Mall, the Englert, Prairie Lights.',
     difficulty: 3, itemRows: 7, pads: 5,
     zones: [],
-    ctrl: [[0, 0], [0, 100], [0, 200], [0, 275], [28, 325], [85, 348], [150, 340], [200, 325], [235, 350], [285, 352], [325, 322], [345, 262], [345, 190], [345, 120], [330, 62], [352, 12], [335, -42], [340, -105], [312, -152], [255, -176], [190, -182], [120, -176], [55, -170], [12, -150], [0, -100], [0, -45]],
+    ctrl: [[0, -60], [0, 40], [0, 140], [0, 210], [14, 252], [50, 272], [110, 276], [190, 276], [270, 276], [318, 268], [348, 238], [358, 190], [358, 120], [358, 40], [358, -40], [358, -130], [358, -210], [350, -265], [322, -305], [270, -325], [200, -328], [130, -328], [60, -328], [28, -318], [8, -296], [0, -260], [0, -190], [0, -125]],
   },
   {
     id: 'training', name: 'Proving Grounds', theme: 'stadium', laps: 99, width: 30, wallGap: 4, hidden: true, training: true,

@@ -400,14 +400,16 @@ export const THEMES = {
     },
   },
 
-  // ------------------------------------------------------------ TOWN (downtown Iowa City, hand-built)
+  // ------------------------------------------------------------ TOWN (downtown Iowa City)
+  // Layout is anchored to published coordinates (Old Capitol, Ped Mall, Englert, Prairie Lights, Gabe's, Hamburg Inn)
+  // and street addresses of well-known restaurants/bars. Origin = Clinton St x Iowa Ave; +x east, +z north.
   town: {
     light: { sun: '#fff1d6', sunInt: 2.9, sunDir: [0.42, 0.62, 0.55], hemiSky: '#8fb8ee', hemiGround: '#6d6a60', hemiInt: 1.2, fog: '#cfe0f2', fogNear: 160, fogFar: 900, exposure: 1.0 },
     terrain: {
       ramp: 60,
-      height: (x, z, d, t) => -0.06,
-      color: (c, y, d, x, z) => { const gx = Math.abs(((x % 70) + 70) % 70 - 35), gz = Math.abs(((z % 70) + 70) % 70 - 35); const walk = gx > 30 || gz > 30; const n = fbm(x / 25, z / 25, 3); if (walk) noiseColor(c, '#9c9a94', '#b3b0a8', n); else noiseColor(c, '#5d8f4c', '#7aa65e', n); },
-      rough: 0.85,
+      height: () => -0.06,
+      color: (c, y, d, x, z) => { const gx = Math.abs(((x % 70) + 70) % 70 - 35), gz = Math.abs(((z % 70) + 70) % 70 - 35); const walk = gx > 30 || gz > 30; const n = fbm(x / 25, z / 25, 3); if (walk) noiseColor(c, '#9c9a94', '#b3b0a8', n); else noiseColor(c, '#8d8a82', '#a29e94', n); },
+      rough: 0.9,
     },
     road: { base: '#383b43', line: '#f6f0d8', rough: 0.85, env: 0.4 },
     shoulder: (c, i, o) => { noiseColor(c, '#aaa69c', '#c4c0b4', noise2(i * 0.3, Math.abs(o) * 0.5)); },
@@ -418,45 +420,90 @@ export const THEMES = {
     },
     water: null, weather: null,
     scenery(ctx) {
-      const m = mats(), { track, THREE: T3 } = ctx;
+      const m = mats(), { track } = ctx;
+      const sx = track.mirrored ? 1 : -1; // world +x is west when heading north, so real east = -x
       horizonRing(ctx, { color: '#8fa2bd', top: '#b9c9de', h0: 18, h1: 70, seed: 9 });
-      // brick low-rise facade
-      const brick = canvasTex(256, 256, (c, w, h) => {
-        c.fillStyle = '#9a4a33'; c.fillRect(0, 0, w, h);
-        for (let y = 0; y < 64; y++) for (let x = 0; x < 16; x++) { const o = (y % 2) * 8; c.fillStyle = ['#a65238', '#8f4430', '#b05a3e', '#98492f'][(x * 7 + y * 13) % 4]; c.fillRect(x * 16 + o - 8, y * 4, 14, 3); }
-        for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const px = 14 + x * 60, py = 14 + y * 62; c.fillStyle = '#e8dfc8'; c.fillRect(px - 3, py - 3, 50, 52); c.fillStyle = '#26354e'; c.fillRect(px, py, 44, 46); c.fillStyle = 'rgba(160,200,255,.35)'; c.fillRect(px, py, 44, 12); }
+      const mkBox = (w, h, d, tw = 12, th = 14) => { const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, n = g.attributes.normal;
+        for (let k = 0; k < uv.count; k++) { const nx = Math.abs(n.getX(k)), ny = Math.abs(n.getY(k)); if (ny > 0.5) { uv.setXY(k, 0.97, 0.97); continue; } uv.setXY(k, uv.getX(k) * (nx > 0.5 ? d : w) / tw, uv.getY(k) * h / th); }
+        return g.translate(0, h / 2, 0); };
+      const facade = (base, trim, win) => canvasTex(256, 256, (c, w, h) => {
+        c.fillStyle = base; c.fillRect(0, 0, w, h);
+        if (base.startsWith('#9') || base.startsWith('#a') || base.startsWith('#b')) for (let y = 0; y < 64; y++) for (let x = 0; x < 16; x++) { const o = (y % 2) * 8; c.fillStyle = ['rgba(255,255,255,.05)', 'rgba(0,0,0,.08)', 'rgba(0,0,0,.03)', 'rgba(255,200,160,.06)'][(x * 7 + y * 13) % 4]; c.fillRect(x * 16 + o - 8, y * 4, 14, 3); }
+        for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const px = 14 + x * 60, py = 14 + y * 62; c.fillStyle = trim; c.fillRect(px - 3, py - 3, 50, 52); c.fillStyle = win; c.fillRect(px, py, 44, 46); c.fillStyle = 'rgba(190,220,255,.35)'; c.fillRect(px, py, 44, 12); }
       }, { aniso: 8 });
-      const bm = new THREE.MeshStandardMaterial({ map: brick, roughness: 0.85, metalness: 0.02 });
-      const geos = [0, 1, 2, 3, 4, 5].map((k) => P.building(18 + (k % 3) * 6, 11 + (k * 5) % 13, 18 + ((k + 1) % 3) * 5, k + 11));
+      const looks = [['#9a4a33', '#e8dfc8', '#26354e'], ['#b8a07c', '#f1ead8', '#2d3b52'], ['#8a3e2c', '#d9cfb8', '#1f2c42'], ['#c9bca0', '#f4eee0', '#33445e'], ['#a65a3a', '#eadfc4', '#27374f']]
+        .map(([b, t, w]) => new THREE.MeshStandardMaterial({ map: facade(b, t, w), roughness: 0.82, metalness: 0.02 }));
       const stone = new THREE.MeshStandardMaterial({ color: '#e6dfcf', roughness: 0.75 });
-      const capPos = { x: -95, z: 150 };
-      const nearCap = (p) => Math.hypot(p.x - capPos.x, p.z - capPos.z) < 100;
-      const lots = ctx.scatter(150, { min: 34, max: 380, minGap: 30, minY: -1, attempts: 40 }).filter((p) => !nearCap(p));
-      const lining = ctx.along(64, { out: 11, jitter: 3 }).filter((p) => !nearCap(p));
-      lots.push(...lining);
-      geos.forEach((g, k) => ctx.inst(g, bm, lots.filter((_, i) => i % 6 === k).map((p) => M(p.x, 0, p.z, Math.round(p.r * 4) * PI / 2)), { cast: true }));
-      // landmark: Old Capitol (limestone block, portico, gold dome) + four Pentacrest halls
-      const cap = new THREE.Group(); cap.position.set(capPos.x, 0, capPos.z);
+      const fx = (x) => x * sx;
+      // ---- anchors
+      const CAP = { x: -100, z: 10 };
+      const PENT = { x0: -178, x1: -22, z0: -92, z1: 112 };
+      const PED = { x0: 86, x1: 114, z0: -322, z1: -150 };
+      const inRect = (p, r, pad = 0) => { const x = p.x * sx; return x > r.x0 - pad && x < r.x1 + pad && p.z > r.z0 - pad && p.z < r.z1 + pad; };
+      // ---- named venues: [name, x, z, w, h, d, look, face-target override]
+      const V = [
+        ['SUMMIT', 31, -20, 14, 11, 14, 2], ['AIRLINER', 31, -36, 14, 12, 14, 0], ['CORTADO', 31, -52, 14, 10, 14, 3],
+        ['OLD CAPITOL MALL', 62, -240, 54, 15, 42, 1], ["JOSEPH'S STEAKHOUSE", 31, -296, 16, 12, 16, 4],
+        ['DEADWOOD', 76, -34, 14, 10, 14, 2, [100, -34]], ['PULLMAN BAR & DINER', 76, -50, 14, 12, 14, 4, [100, -50]], ['PRAIRIE LIGHTS', 74, -68, 20, 13, 16, 0, [100, -68]],
+        ['MASALA', 124, -34, 14, 11, 14, 3, [100, -34]], ['DUBLIN UNDERGROUND', 124, -50, 14, 11, 14, 1, [100, -50]],
+        ['MESA PIZZA', 70, -162, 14, 11, 14, 2, [100, -162]], ["BROTHERS BAR & GRILL", 124, -196, 18, 12, 16, 4, [100, -196]], ['DONNELLY\u2019S PUB', 76, -306, 16, 11, 14, 0],
+        ['ENGLERT THEATRE', 173, -176, 24, 17, 20, 1], ["GABE'S", 306, -105, 18, 11, 16, 2],
+        ['BASTA', 113, 26, 16, 12, 14, 0], ['TAKANAMI', 204, 26, 16, 12, 14, 3], ['BLUE MOOSE', 190, -26, 16, 12, 14, 4],
+        ['HAMBURG INN NO. 2', 233, 314, 20, 10, 14, 2], ['OASIS FALAFEL', 198, 314, 14, 10, 14, 4],
+        ['THE MILL', 111, -482, 20, 11, 16, 0], ['ZOMBIE BURGER', 126, -372, 18, 11, 16, 3],
+      ];
+      const edges = (x, z) => [[0, z], [358, z], [x, 276], [x, -328]].reduce((b, t) => (Math.hypot(t[0] - x, t[1] - z) < b.d ? { d: Math.hypot(t[0] - x, t[1] - z), t } : b), { d: 1e9, t: null }).t;
+      const named = [];
+      for (const [name, x, z, w, h, d, look, ft] of V) {
+        const wx = fx(x), tgt = ft || edges(x, z), tx = fx(tgt[0]), tz = tgt[1];
+        const face = Math.atan2(tx - wx, tz - z);
+        const g = new THREE.Group(); g.position.set(wx, 0, z); g.rotation.y = face;
+        const body = new THREE.Mesh(mkBox(w, h, d), looks[look % looks.length]); body.castShadow = body.receiveShadow = true; g.add(body);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.5, d + 0.6), stone); roof.position.y = h + 0.25; g.add(roof);
+        const sw = Math.min(w - 1, 12), sg = canvasTex(512, 96, (c, W, H) => { c.fillStyle = ['#1c2540', '#5a1d1d', '#16352a', '#2a1f3d'][name.length % 4]; c.fillRect(0, 0, W, H); c.strokeStyle = '#ffd98a'; c.lineWidth = 5; c.strokeRect(5, 5, W - 10, H - 10); c.fillStyle = '#ffe9b5'; let fs = 52; c.font = `800 ${fs}px system-ui`; while (c.measureText(name).width > W - 40 && fs > 18) { fs -= 2; c.font = `800 ${fs}px system-ui`; } c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(name, W / 2, H / 2 + 3); }, { wrap: false });
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw * 96 / 512), new THREE.MeshStandardMaterial({ map: sg, emissive: '#ffffff', emissiveMap: sg, emissiveIntensity: 0.35, roughness: 0.6 }));
+        sign.position.set(0, Math.min(h - 1.6, 4.6), d / 2 + 0.06); g.add(sign);
+        const aw = new THREE.Mesh(new THREE.BoxGeometry(sw + 1, 0.12, 1.6), new THREE.MeshStandardMaterial({ color: ['#b3262e', '#1f4d8a', '#1d6a46', '#7a1f6b'][name.length % 4], roughness: 0.7 })); aw.position.set(0, 3.3, d / 2 + 0.8); aw.rotation.x = 0.22; g.add(aw);
+        ctx.group.add(g); named.push({ x: wx, z, r: Math.max(w, d) * 0.5 + 6 });
+      }
+      // ---- Ped Mall: paved plaza, planters, trees, benches
+      const pav = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#c9b79d'; c.fillRect(0, 0, w, h); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { c.fillStyle = ['#bda98c', '#d3c3aa', '#c2af93', '#cdbca0'][(x * 5 + y * 3) % 4]; c.fillRect(x * 16 + 1, y * 16 + 1, 14, 14); } }, { repeat: [3, 22] });
+      const plaza = new THREE.Mesh(new THREE.PlaneGeometry(PED.x1 - PED.x0, PED.z1 - PED.z0).rotateX(-PI / 2), new THREE.MeshStandardMaterial({ map: pav, roughness: 0.9 }));
+      plaza.position.set(fx((PED.x0 + PED.x1) / 2), 0.035, (PED.z0 + PED.z1) / 2); plaza.receiveShadow = true; ctx.group.add(plaza);
+      // ---- Pentacrest: Old Capitol + four halls + lawn
+      const cap = new THREE.Group(); cap.position.set(fx(CAP.x), 0, CAP.z); cap.rotation.y = sx * PI / 2;
       const bx = (w, h, d, x, y, z, mat) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); q.position.set(x, y, z); q.castShadow = q.receiveShadow = true; cap.add(q); return q; };
-      bx(34, 13, 22, 0, 6.5, 0, stone); bx(14, 10, 6, 0, 5, 12, stone); bx(15, 1.2, 7, 0, 10.6, 12, stone);
-      for (let k = -3; k <= 3; k++) { const q = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 9, 10), stone); q.position.set(k * 2, 4.5, 14.2); cap.add(q); }
+      bx(34, 13, 22, 0, 6.5, 0, stone); bx(14, 10, 6, 0, 5, 12, stone); bx(15, 1.2, 7, 0, 10.6, 12, stone); bx(16, 3, 8, 0, 14.5, 12, stone);
+      for (let k = -3; k <= 3; k++) { const q = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 9, 10), stone); q.position.set(k * 2, 4.5, 14.2); q.castShadow = true; cap.add(q); }
       bx(11, 6, 11, 0, 16, 0, stone);
       const gold = new THREE.MeshStandardMaterial({ color: '#e0a92a', roughness: 0.28, metalness: 0.85, emissive: '#5a3a00', emissiveIntensity: 0.3 });
       const dome = new THREE.Mesh(new THREE.SphereGeometry(5.4, 24, 14, 0, PI * 2, 0, PI / 2), gold); dome.position.set(0, 19, 0); dome.castShadow = true; cap.add(dome);
       const lant = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.4, 3, 12), gold); lant.position.set(0, 24.7, 0); cap.add(lant);
       const spire = new THREE.Mesh(new THREE.ConeGeometry(0.7, 3.5, 10), gold); spire.position.set(0, 27.9, 0); cap.add(spire);
-      for (const [dx, dz] of [[-40, -26], [40, -26], [-40, 30], [40, 30]]) bx(18, 11, 14, dx, 5.5, dz, stone);
-      const lawn = new THREE.Mesh(new THREE.PlaneGeometry(130, 100).rotateX(-PI / 2), new THREE.MeshStandardMaterial({ color: '#6aa24f', roughness: 1 })); lawn.position.set(0, 0.03, 2); lawn.receiveShadow = true; cap.add(lawn);
+      const hallMat = looks[3];
       ctx.group.add(cap);
-      // trees: street trees + lawn trees
+      for (const [hx, hz] of [[-55, -62], [-55, 62], [-145, -62], [-145, 62]]) {
+        const g = new THREE.Mesh(mkBox(28, 14, 20, 10, 12), hallMat); g.position.set(fx(hx), 0, hz); g.castShadow = g.receiveShadow = true; ctx.group.add(g);
+        const rf = new THREE.Mesh(new THREE.BoxGeometry(28.6, 0.6, 20.6), stone); rf.position.set(fx(hx), 14.3, hz); ctx.group.add(rf);
+      }
+      const lawn = new THREE.Mesh(new THREE.PlaneGeometry(PENT.x1 - PENT.x0, PENT.z1 - PENT.z0).rotateX(-PI / 2), new THREE.MeshStandardMaterial({ color: '#5f9a48', roughness: 1 }));
+      lawn.position.set(fx((PENT.x0 + PENT.x1) / 2), 0.03, (PENT.z0 + PENT.z1) / 2); lawn.receiveShadow = true; ctx.group.add(lawn);
+      // ---- generic downtown fabric: 2-5 storey blocks, away from named sites
+      const geos = [0, 1, 2, 3, 4, 5].map((k) => mkBox(16 + (k % 3) * 5, 10 + (k * 5) % 14, 16 + ((k + 1) % 3) * 4));
+      const blocked = (p) => inRect(p, PENT, 12) || inRect(p, PED, 14) || named.some((n) => Math.hypot(p.x - n.x, p.z - n.z) < n.r + 12);
+      const lots = ctx.scatter(170, { min: 34, max: 400, minGap: 26, minY: -1, attempts: 40 }).filter((p) => !blocked(p));
+      lots.push(...ctx.along(64, { out: 11, jitter: 3 }).filter((p) => !blocked(p)));
+      geos.forEach((g, k) => ctx.inst(g, looks[k % looks.length], lots.filter((_, i) => i % 6 === k).map((p) => M(p.x, 0, p.z, Math.round(p.r * 4) * PI / 2)), { cast: true }));
+      // ---- trees
       const trunk = new THREE.CylinderGeometry(0.22, 0.32, 3.4, 6).translate(0, 1.7, 0);
       const crown = new THREE.IcosahedronGeometry(2.7, 1).scale(1, 0.9, 1).translate(0, 5.2, 0);
       const tm = new THREE.MeshStandardMaterial({ color: '#5b4330', roughness: 1 }), cm = new THREE.MeshStandardMaterial({ color: '#4c8a3d', roughness: 0.95, flatShading: true });
-      const tp = ctx.along(10, { out: 1.6, jitter: 0.5 }).filter((p, i) => i % 2 === 0 && !nearCap(p));
-      for (let k = 0; k < 26; k++) tp.push({ x: capPos.x + (Math.sin(k * 12.9) * 0.5) * 120, z: capPos.z + (Math.cos(k * 7.3) * 0.5) * 90, y: 0, r: (k * 0.137) % 1 });
+      const tp = ctx.along(10, { out: 1.6, jitter: 0.5 }).filter((p, i) => i % 2 === 0 && !blocked(p));
+      for (let k = 0; k < 30; k++) tp.push({ x: fx(-100 + Math.sin(k * 12.9) * 66), z: 10 + Math.cos(k * 7.3) * 78, y: 0, r: (k * 0.137) % 1 });
+      for (let k = 0; k < 16; k++) tp.push({ x: fx(k % 2 ? 91 : 109), z: -154 - k * 10.5, y: 0, r: (k * 0.31) % 1 });
       ctx.inst(trunk, tm, tp.map((p) => M(p.x, 0, p.z, p.r * 6, 0.9 + p.r * 0.5)), { cast: true });
       ctx.inst(crown, cm, tp.map((p) => M(p.x, 0, p.z, p.r * 6, 0.9 + p.r * 0.5)), { cast: true });
-      // street lights
+      // ---- street lights
       const sl = P.streetlight(); const sm = [];
       for (let i = 0; i < track.N; i += 6) for (const s of [-1, 1]) {
         const o = s * (track.W[i] / 2 + track.wallGap + 1.2); const p = track.pointAt(i, o);

@@ -57,3 +57,4 @@ Real-time multiplayer later will need Workers + Durable Objects.
 - Renamed GrandKarts; new favicon, app icons and manifest; red/gold grand-prix theme.
 - New track **Downtown Iowa City** (+ Hawkeye Cup): a hand-built street circuit inspired by the Clinton / Market / Gilbert / Burlington grid and the Old Capitol. It is NOT built from Google Earth or OSM data (not reachable from the build sandbox), so it is an approximation, not a survey.
 - Internal names (`SLIPSTREAM_KV`, `slipstream.*` localStorage keys) are unchanged on purpose so existing deployments and saves keep working.
+- Iowa City layout rework: origin Clinton St × Iowa Ave; Old Capitol/Pentacrest, Ped Mall, Englert, Prairie Lights, Gabe's and Hamburg Inn placed from published coordinates; ~20 other downtown venues (Airliner, Summit, Pullman, Basta, The Mill, Zombie Burger, …) placed from street addresses with signs on their facades. Positions are approximate (±20–40 m), blocks between them are procedural.

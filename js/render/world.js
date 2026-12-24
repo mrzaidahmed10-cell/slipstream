@@ -383,6 +383,10 @@ export function buildWorld(track, { quality = 'high', renderer = null, tod = 'de
   // ---- road, shoulder, kerbs
   const roadTex = asphaltTexture(T);
   const roadMat = new THREE.MeshStandardMaterial({ map: roadTex, roughness: T.road.rough, metalness: T.road.metal ?? 0, envMapIntensity: T.road.env ?? 0.5 });
+  { // fine asphalt grain: micro-bump so sun and reflections break up like real tarmac
+    const gr = canvasTex(256, 256, (c, w, h) => { const im = c.createImageData(w, h); for (let k = 0; k < w * h; k++) { const v = 90 + ((Math.sin(k * 12.9898) * 43758.5453) % 1 + 1) % 1 * 140; im.data[k * 4] = im.data[k * 4 + 1] = im.data[k * 4 + 2] = v; im.data[k * 4 + 3] = 255; } c.putImageData(im, 0, 0); }, { srgb: false, aniso: 8 });
+    gr.repeat.set(10, 120); roadMat.bumpMap = gr; roadMat.bumpScale = 0.6;
+  }
   const Wd = track.W;
   const roadGeo = ribbon(track, (i) => [-Wd[i] / 2, Wd[i] / 2], 0.02, { vLen: 12 });
   const road = new THREE.Mesh(roadGeo, roadMat);
