@@ -92,7 +92,7 @@ export const screens2 = {
   async screenParty(code) {
     this.setBack(() => { this.partyStop?.(); this.screenMenu(); }); this.demoOff?.();
     const p = store.profile, me = pid();
-    const draw = (html) => this.show(`<div class="screen shade-full"><div class="top"><button class="back" data-act="back">${ICON.back}</button><div><h2>Party race</h2><div class="dim small">Friends join with a code and race the <b>same grid, same weather, same start</b> on their own devices. Results are ranked in the lobby.</div></div></div>${html}</div>`);
+    const draw = (html) => this.show(`<div class="screen shade-full"><div class="top"><button class="back" data-act="back">${ICON.back}</button><div><h2>Party race</h2><div class="dim small">Friends join with a code and race <b>live</b> on the same track: you see each other’s karts, with the same weather and start. Results are ranked in the lobby.</div></div></div>${html}</div>`);
     if (!code) {
       const el = draw(`<div class="party-start"><div class="panel pad col"><h3>Host a party</h3><div class="dim small">Pick the format; you choose the track in the lobby.</div>
         <div class="opts" id="pm">${['ffa', '1v1', '2v2', '3v3'].map((m, i) => `<button class="opt ${i === 0 ? 'on' : ''}" data-m="${m}">${m === 'ffa' ? 'Free-for-all' : m}</button>`).join('')}</div>
@@ -145,6 +145,7 @@ export const screens2 = {
       if (stopped) return; const r = await api.partyGet(code, me);
       if (stopped || !$('#lobby')) { stopped = true; return; }
       if (!r.ok) { $('#lobby').innerHTML = `<div class="panel pad">${r.status === 404 ? 'This party has expired.' : 'Connection lost… retrying'}</div>`; if (r.status !== 404) setTimeout(poll, 3000); return; }
+      if (!r.party) { setTimeout(poll, 1500); return; } // transient empty reply: just retry
       party = r.party; render();
       if (party.status === 'racing' && !started && !party.players.find((x) => x.me)?.result) { started = true; stopped = true; this.partyStop = null; return this.runPartyRace(code, party); }
       setTimeout(poll, party.status === 'lobby' ? 1800 : 3000);

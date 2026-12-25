@@ -10,7 +10,7 @@
 const ENC = new TextEncoder();
 const ITER = 100000; // Workers' PBKDF2 maximum
 const SESSION_TTL = 60 * 60 * 24 * 30;
-const TRACKS = ['apex', 'dune', 'frost', 'cove', 'redwood', 'neon', 'canyon', 'ridge'];
+const TRACKS = ['apex', 'dune', 'frost', 'cove', 'redwood', 'neon', 'canyon', 'ridge', 'iowacity'];
 // Minimum plausible times (seconds) — a cheap sanity filter, not real anti-cheat.
 const MIN_LAP = { apex: 22, dune: 24, frost: 33, cove: 26, redwood: 32, neon: 25, canyon: 26, ridge: 33, iowacity: 24 };
 
@@ -135,16 +135,18 @@ async function newSession(env, user) {
 }
 
 // ============================================================ PARTY RACES
-// HONEST DESIGN NOTE: Pages Functions + KV cannot do real-time co-presence. A "party race" is a SYNCHRONIZED race:
-// everyone joins a lobby by a 5-char code, the host starts it, the server hands out one seed + a shared startAt
-// (now + 6 s), and every player races the SAME race (track/laps/weather/seed/AI field) on their own device at the
-// same time. Finish times are posted back and ranked in the lobby. Players never see each other's cars.
+// DESIGN NOTE: KV cannot carry real-time traffic, so it only runs the lobby and the WebRTC *signalling* handshake
+// (POST/GET /api/party/:code/sig, one single-writer key per directed pair, TTL 120 s). Once the host starts, the server
+// hands out a seed + a shared startAt (now + 9 s); players connect peer-to-peer (js/net.js), each drives their own kart,
+// the host also simulates the AI field, and everyone sees everyone from interpolated snapshots. If a pair cannot connect
+// (strict NAT: only public STUN, no TURN) that player simply isn't shown to the other; the race itself still works.
+// Finish times are posted back and ranked in the lobby.
 //
 // KV is eventually consistent and has no transactions: every mutation is read-modify-write on `p:<CODE>`, so two
 // writers within ~1 s can clobber each other (last write wins). We reduce the damage by keeping per-player data in a
 // pid-keyed map and by having clients retry/poll (a lost join or result shows up as "missing" on the next GET and the
 // client simply re-sends; join and result are idempotent). Good enough for friends; not for tournaments.
-const PARTY_TTL = 7200, START_DELAY = 6000, FINISH_WINDOW = 10 * 60000, PARTY_CAP = 8;
+const PARTY_TTL = 7200, START_DELAY = 9000, FINISH_WINDOW = 10 * 60000, PARTY_CAP = 8;
 const CODE_ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{5}$/;
 const PID_RE = /^[a-z0-9]{1,24}$/;
@@ -242,8 +244,15 @@ async function partyRoute(env, request, url, parts, m) {
     if (settle(p)) await saveParty(env, p);
     return json({ party: view(p, meKey) });
   }
+  if (action === 'sig' && m === 'GET') { // WebRTC signalling: read what `from` left for me (single-writer keys → no clobbering)
+    const pid = url.searchParams.get('pid') || '', from = url.searchParams.get('from') || '';
+    const a = await auth(env, request); const meKey = a ? 'acct_' + a.user : (PID_RE.test(pid) ? pid : null);
+    if (!meKey || !p.players[meKey] || !/^[a-z0-9]{7}$/.test(from)) return err(403, 'Not in party');
+    const v = await env.SLIPSTREAM_KV.get(`sg:${code}:${from}:${fnv(meKey)}`);
+    return json({ data: v || null });
+  }
   if (m !== 'POST') return err(405, 'Method not allowed');
-  if (!(await rateLimit(env, request, 90, 'rlq'))) return err(429, 'Slow down.');
+  if (action !== 'sig' && !(await rateLimit(env, request, 90, 'rlq'))) return err(429, 'Slow down.');
   const b = await readBody(request); if (!b) return err(400, 'Bad request');
   const who = await identify(env, request, b); if (!who) return err(400, 'Missing pid');
   const me = p.players[who.key];
@@ -262,6 +271,14 @@ async function partyRoute(env, request, url, parts, m) {
   }
 
   if (!me) return err(403, 'You are not in this party');
+
+  if (action === 'sig') {
+    const to = String(b.to || ''), data = typeof b.data === 'string' ? b.data : '';
+    if (!/^[a-z0-9]{7}$/.test(to) || !data || data.length > 12000) return err(400, 'Bad signal');
+    if (!Object.keys(p.players).some((k) => fnv(k) === to)) return err(404, 'No such player');
+    await env.SLIPSTREAM_KV.put(`sg:${code}:${fnv(who.key)}:${to}`, data, { expirationTtl: 120 });
+    return json({ ok: true });
+  }
 
   if (action === 'update') {
     if (p.status !== 'lobby') return err(409, 'Race already started');

@@ -18,6 +18,7 @@ import { VEHICLES, PAINTS } from './core/vehicles.js';
 import { RACE_TRACKS, CUPS } from './core/tracks.js';
 import { fieldCenter, fieldSkills, updateRating, classFor } from './core/skill.js';
 import { rng, ordinal } from './core/util.js';
+import { Mesh, packKart } from './net.js';
 import { runTutorial } from './flow/tutorial.js';
 import { runPlacement } from './flow/placement.js';
 
@@ -283,20 +284,81 @@ class App {
     const { summary, delta } = this.finishRace(res, { mode: 'team', difficulty: o.difficulty, team: true });
     this.screenResults({ ...res, summary, delta: null });
   }
+  // Live party race: every player drives their own kart; the others are shown from WebRTC snapshots (js/net.js).
+  partyField(party, seed) {
+    const s = party.settings, size = { '1v1': 1, '2v2': 2, '3v3': 3 }[s.mode] || 0, total = size ? size * 2 : 8;
+    const humans = party.players.slice().sort((a, b) => (a.id < b.id ? -1 : 1));
+    const r = rng(seed * 31 + 7), shuf = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const slots = shuf(Array.from({ length: Math.max(total, humans.length) }, (_, i) => i));
+    const hostId = party.players.find((x) => x.host)?.id, iAmHost = !!party.players.find((x) => x.me)?.host;
+    const entries = [];
+    humans.forEach((h, i) => {
+      const slot = slots[i];
+      if (h.me) { entries.push({ ...this.makeEntry(true, slot), team: size ? h.team : -1, pid: h.id }); return; }
+      entries.push({ id: 'h' + h.id, pid: h.id, remote: true, name: h.name, vehicle: h.vehicle, color: h.color, stripe: 'none', look: defaultLook(), skill: 0.5, number: 20 + i, isPlayer: false, slot, team: size ? h.team : -1 });
+    });
+    const nAI = s.fill ? Math.max(0, total - humans.length) : 0;
+    if (nAI) {
+      const skills = fieldSkills(0.55, nAI, 0.06), taken = new Set(humans.map((h) => h.color));
+      const names = shuf(NAMES.slice()), paints = shuf(PAINTS.filter((c) => !taken.has(c.id)));
+      const blue = ['azure', 'indigo', 'teal'], red = ['crimson', 'tangerine', 'rose'];
+      const need = [size - humans.filter((h) => h.team === 0).length, size - humans.filter((h) => h.team === 1).length];
+      for (let i = 0; i < nAI; i++) {
+        let team = -1, color = paints[i % paints.length].id;
+        if (size) { team = need[0] > 0 ? 0 : 1; need[team]--; color = (team === 0 ? blue : red)[i % 3]; }
+        entries.push({ id: 'ai' + i, pid: 'a' + i, remote: !iAmHost, name: names[i], vehicle: VEHICLES[Math.floor(r() * VEHICLES.length)].id, color, stripe: ['none', 'dual', 'chevron', 'checker'][Math.floor(r() * 4)], skill: skills[i], number: 40 + i, isPlayer: false, slot: slots[humans.length + i], team, look: defaultLook() });
+      }
+    }
+    return { entries, hostId, iAmHost };
+  }
   async runPartyRace(code, party) {
     const s = party.settings, size = { '1v1': 1, '2v2': 2, '3v3': 3 }[s.mode] || 0, seed = party.seed >>> 0;
-    const wait = Math.max(0, (party.startAt || 0) - (party.serverNow || 0));
-    const t0 = performance.now();
-    this.coach.toast(`Race starts in ${Math.ceil(wait / 1000)}…`, Math.max(800, wait));
-    await new Promise((r) => setTimeout(r, Math.max(0, wait - 1500)));
-    const entries = size ? this.buildTeamField(size, 'auto', seed) : this.buildField(this.fieldFor('auto'), seed);
-    if (size) { const mine = party.players.find((x) => x.me); const me = entries.find((x) => x.isPlayer); if (mine) me.team = mine.team; }
+    const off = (party.serverNow || Date.now()) - Date.now(); // server clock − local clock
+    const startAt = party.startAt || 0, me = localStorage.getItem('slipstream.pid') || '';
+    const mine = party.players.find((x) => x.me);
+    const { entries, hostId, iAmHost } = this.partyField(party, seed);
+    const mesh = new Mesh({ code, pid: me, myId: mine.id, hostId, peers: party.players.filter((x) => !x.me).map((x) => ({ id: x.id })) });
+    mesh.start(); this.mesh = mesh;
     this.lastRun = null;
-    const res = await this.playRace({ trackId: s.track, laps: s.laps, items: true, rubber: 0.5, entries, raceMode: 'race', weather: s.weather === 'default' ? 'auto' : s.weather, seed, teams: !!size });
+    let timers = [], released = false;
+    const cfg = {
+      trackId: s.track, laps: s.laps, items: true, rubber: 0.5, entries, raceMode: 'race', weather: s.weather === 'default' ? 'auto' : s.weather, seed, teams: !!size, hold: true,
+      onEvent: (e, race) => {
+        if (e.type !== 'nethit') return;
+        const to = e.to[0] === 'a' ? hostId : e.to; mesh.sendTo(to, { t: 'hit', to: e.to, kind: e.kind });
+      },
+      onReady: () => {
+        const race = this.game.race; if (!race) return;
+        const meK = race.player;
+        for (const k of race.karts) if (k.remote) { const tr = mesh.track(k.pid); k.sample = (t) => tr.sample(t); }
+        mesh.on((from, m) => {
+          if (m.t !== 'hit') return;
+          const k = race.karts.find((x) => x.pid === m.to && !x.remote); if (k) race.hitKart(k, m.kind);
+        });
+        timers.push(setInterval(() => { // broadcast my kart (+ the AI field if I host it)
+          if (race.hold || mesh.closed) return;
+          const msg = { t: 's', rt: Math.round(race.time * 1000) / 1000, k: packKart(meK) };
+          if (iAmHost) { msg.ai = {}; for (const k of race.karts) if (!k.remote && !k.isPlayer && k.pid) msg.ai[k.pid] = packKart(k); }
+          mesh.broadcast(msg);
+        }, 50));
+        const need = entries.filter((e) => e.remote && e.pid[0] !== 'a').length;
+        const tick = () => {
+          if (!mesh.supported && !released) this.coach.toast('Live view needs WebRTC — racing the same race anyway', 2500);
+          const now = Date.now() + off;
+          if (now >= startAt) { released = true; race.hold = false; return; }
+          const left = Math.ceil((startAt - now) / 1000);
+          this.coach.toast(need ? `Linking up ${mesh.connectedCount()}/${need} · starting in ${left}…` : `Starting in ${left}…`, 400);
+          timers.push(setTimeout(tick, 250));
+        };
+        tick();
+      },
+    };
+    const res = await this.playRace(cfg);
+    timers.forEach((t) => { clearInterval(t); clearTimeout(t); }); mesh.close();
     if (!res) return this.screenMenu();
-    const me = res.results.find((r) => r.isPlayer);
+    const meR = res.results.find((r) => r.isPlayer);
     const { summary } = this.finishRace(res, { mode: 'party', difficulty: 'auto', team: !!size });
-    await api.partyResult(code, { pid: (localStorage.getItem('slipstream.pid') || ''), time: Math.min(2999, me.time), bestLap: me.bestLap || 0, place: me.place, finished: !me.estimated });
+    await api.partyResult(code, { pid: me, time: Math.min(2999, meR.time), bestLap: meR.bestLap || 0, place: meR.place, finished: !meR.estimated });
     this.screenResults({ ...res, summary, delta: null });
     const btn = document.querySelector('[data-act=menu]'); if (btn) { btn.textContent = 'Back to lobby'; btn.onclick = () => this.screenParty(code); }
   }

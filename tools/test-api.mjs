@@ -103,7 +103,7 @@ r = await call('POST', '/api/signup', { username: 'poor', password: 'secret1' })
   r = await g(code); ok('teams balanced', r.body.party.players.filter((x) => x.team === 0).length === 2 && r.body.party.players.filter((x) => x.team === 1).length === 2);
   r = await P(`/api/party/${code}/result`, { pid: 'hostpid1', time: 100 }); ok('result before start rejected', r.status === 409);
   r = await P(`/api/party/${code}/start`, { pid: 'hostpid1' });
-  const pt = r.body.party; ok('start ok', r.status === 200 && pt.status === 'racing' && Number.isInteger(pt.seed) && pt.seed >= 0 && pt.seed < 2 ** 32 && pt.startAt - Date.now() > 4000 && pt.startAt - Date.now() <= 6000, JSON.stringify(r.body));
+  const pt = r.body.party; ok('start ok', r.status === 200 && pt.status === 'racing' && Number.isInteger(pt.seed) && pt.seed >= 0 && pt.seed < 2 ** 32 && pt.startAt - Date.now() > 4000 && pt.startAt - Date.now() <= 9000, JSON.stringify(r.body));
   r = await P(`/api/party/${code}/join`, { pid: 'latecomer1' }); ok('join after start rejected', r.status === 409);
   r = await P(`/api/party/${code}/result`, { pid: 'guestpid2', time: 2 }); ok('implausible time rejected', r.status === 422);
   await P(`/api/party/${code}/result`, { pid: 'guestpid2', time: 101.5, bestLap: 33.1, place: 2 });
@@ -123,6 +123,19 @@ r = await call('POST', '/api/signup', { username: 'poor', password: 'secret1' })
   const rt = (await call('POST', '/api/login', { username: 'rich', password: 'secret1' }, null, '3.3.3.3')).body.token;
   r = await P('/api/party', { track: 'apex', mode: 'ffa', pid: 'ignored1' }, rt); ok('account party uses account name', r.status === 200 && r.body.party.players[0].name === 'rich', JSON.stringify(r.body));
   r = await P('/api/party', { track: 'apex' }); ok('party without pid/token 400', r.status === 400);
+}
+{ // WebRTC signalling relay: single-writer keys, members only
+  const P = (path, body, ip = '5.5.5.5') => call('POST', path, body, null, ip);
+  r = await P('/api/party', { name: 'H', track: 'iowacity', pid: 'sighost1', mode: 'ffa' }); const code = r.body.code;
+  ok('party on iowacity allowed', r.status === 200 && !!code);
+  r = await P(`/api/party/${code}/join`, { pid: 'sigguest1', name: 'G' }, '5.5.5.6');
+  const ids = r.body.party.players; const gid = ids.find((x) => x.me).id, hid = ids.find((x) => !x.me).id;
+  r = await P(`/api/party/${code}/sig`, { pid: 'sighost1', to: gid, data: '{"offer":1}' }); ok('sig post', r.status === 200, JSON.stringify(r.body));
+  r = await call('GET', `/api/party/${code}/sig?pid=sigguest1&from=${hid}`); ok('sig delivered to recipient only', r.body.data === '{"offer":1}', JSON.stringify(r.body));
+  r = await call('GET', `/api/party/${code}/sig?pid=sighost1&from=${hid}`); ok('sig not readable by sender', r.body.data === null);
+  r = await call('GET', `/api/party/${code}/sig?pid=intruder1&from=${hid}`); ok('sig forbidden for non-members', r.status === 403);
+  r = await P(`/api/party/${code}/sig`, { pid: 'intruder1', to: gid, data: 'x' }); ok('sig post by non-member rejected', r.status === 403);
+  r = await P(`/api/party/${code}/sig`, { pid: 'sighost1', to: 'zzzzzzz', data: 'x' }); ok('sig to unknown player 404', r.status === 404);
 }
 { // career / achievements persistence + sanitising
   const tk = (await call('POST', '/api/login', { username: 'zaid', password: 'secret1' }, null, '4.4.4.4')).body.token;

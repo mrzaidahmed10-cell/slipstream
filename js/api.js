@@ -34,6 +34,8 @@ export const api = {
   partyUpdate(code, b) { return req('POST', `/api/party/${encodeURIComponent(code)}/update`, b); },
   partyStart(code, b) { return req('POST', `/api/party/${encodeURIComponent(code)}/start`, b); },
   partyResult(code, b) { return req('POST', `/api/party/${encodeURIComponent(code)}/result`, b); },
+  partySig(code, b) { return req('POST', `/api/party/${encodeURIComponent(code)}/sig`, b); },
+  partySigGet(code, pid, from) { return req('GET', `/api/party/${encodeURIComponent(code)}/sig?pid=${encodeURIComponent(pid)}&from=${encodeURIComponent(from)}`); },
   partyLeave(code, b) { return req('POST', `/api/party/${encodeURIComponent(code)}/leave`, b); },
   clearSession() { store.set(TOKEN_KEY, null); store.set(USER_KEY, null); },
 };

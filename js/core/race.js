@@ -42,6 +42,7 @@ export class Kart {
     this.color = entry.color;
     this.stripe = entry.stripe || 'none'; this.look = entry.look || null;
     this.isPlayer = !!entry.isPlayer;
+    this.remote = !!entry.remote; this.pid = entry.pid || null; this.sample = null; // remote = driven by network snapshots
     this.team = entry.team ?? -1;
     this.skill = entry.skill ?? 0.5;
     this.number = entry.number ?? slot + 1;
@@ -126,6 +127,7 @@ export class Race {
 
   // ---------------------------------------------------------------- main step
   step(dt) {
+    if (this.hold) return; // multiplayer: wait for the shared start instant
     if (this.state === 'countdown') {
       this.time += dt;
       const n = Math.ceil(-this.time);
@@ -136,6 +138,7 @@ export class Race {
     }
     const raceLive = this.state !== 'countdown';
     for (const k of this.karts) {
+      if (k.remote) { this.stepRemote(k); continue; }
       if (k.out) continue;
       let inp;
       if (k.isPlayer && !k.auto) inp = this.input;
@@ -154,6 +157,14 @@ export class Race {
       this.emit('race-finish');
     }
     if (this.state === 'racing' && !this.player && this.karts.every((k) => k.finished)) this.state = 'finished';
+  }
+
+  /** Network-driven kart: adopt the interpolated snapshot for this race time (see js/net.js). */
+  stepRemote(k) {
+    const s = k.sample ? k.sample(this.time) : null;
+    if (!s) return;
+    for (const f in s) k[f] = s[f];
+    const loc = this.track.locate(k.x, k.z, k.idx); k.idx = loc.idx; k.off = loc.off; k.lastF = loc.idx + loc.frac;
   }
 
   /** Elimination: every few seconds the car in last place is knocked out; the last survivor wins. */
@@ -581,6 +592,7 @@ export class Race {
   }
 
   hitKart(k, kind) {
+    if (k.remote) { if (k.invulnT > 0 || k.spinT > 0 || k.finished) return false; this.emit('nethit', { to: k.pid, kind }); return true; }
     if (k.invulnT > 0 || k.spinT > 0 || k.finished) return false;
     if (k.shieldT > 0) {
       k.shieldT = 0; k.invulnT = 0.6;
@@ -648,7 +660,7 @@ export class Race {
       b.cd = Math.max(0, b.cd - dt);
       if (b.cd > 0) continue;
       for (const k of this.karts) {
-        if (k.item || k.rollT > 0 || k.finished) continue;
+        if (k.remote || k.item || k.rollT > 0 || k.finished) continue;
         if (Math.hypot(k.x - b.x, k.z - b.z) < 3.3) {
           b.cd = 18; k.rollT = 1.1;
           this.emit('box', { id: k.id, x: b.x, z: b.z });

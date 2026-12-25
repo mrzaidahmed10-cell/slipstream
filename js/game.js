@@ -142,6 +142,12 @@ export class Game {
     if (this.dark) this.addBeams(v);
     // blob shadow for low quality
     const vis = { v, px: k.x, pz: k.z, ph: k.h, hop: 0, spin: 0, tilt: 0, pitch: 0, last: { x: k.x, z: k.z, h: k.h } };
+    if (k.pid && k.pid[0] !== 'a' && !k.isPlayer) { // name tag over other human players
+      const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d');
+      x.font = '700 30px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = 'rgba(8,12,30,.7)'; x.beginPath(); x.roundRect(8, 8, 240, 48, 24); x.fill();
+      x.fillStyle = '#fff'; x.fillText(String(k.name || '').slice(0, 14), 128, 33);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, depthTest: false })); sp.scale.set(4.2, 1.05, 1); sp.position.y = 3.2; sp.renderOrder = 20; v.root.add(sp);
+    }
     this.visuals.set(k.id, vis);
     return vis;
   }
@@ -163,7 +169,7 @@ export class Game {
       items: cfg.items !== false, layout: cfg.layout, forceItem: cfg.forceItem, mode: cfg.raceMode || 'race',
     });
     if (cfg.skipCountdown) { race.time = 0; race.state = 'racing'; race.lastCount = 0; }
-    this.race = race;
+    this.race = race; if (cfg.hold) race.hold = true;
     this.world.setBoxes(race.boxes);
     for (const k of race.karts) { this.makeKartVisual(k); k.px = k.x; k.pz = k.z; k.ph = k.h; }
     this.camMode = clamp(this.settings.camera | 0, 0, CAM_MODES.length - 1); this.orbit.yaw = this.orbit.pitch = 0;
