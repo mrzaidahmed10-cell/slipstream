@@ -733,17 +733,17 @@ export class Game {
         case 'count': a.sfx('count', { n: e.n }); break;
         case 'go': a.sfx('go'); break;
         case 'rocket': if (mine) a.sfx('rocket'); break;
-        case 'boost': if (mine) { a.sfx('boost'); this.cam.shake = Math.max(this.cam.shake, 0.5); } break;
-        case 'pad': if (mine) { a.sfx('boost'); this.cam.shake = Math.max(this.cam.shake, 0.6); } break;
+        case 'boost': if (mine) { this.input.rumble(0.2, 0.7, 260); a.sfx('boost'); this.cam.shake = Math.max(this.cam.shake, 0.5); } break;
+        case 'pad': if (mine) { this.input.rumble(0.3, 0.8, 300); a.sfx('boost'); this.cam.shake = Math.max(this.cam.shake, 0.6); } break;
         case 'hop': if (mine) a.sfx('hop'); break;
-        case 'drift-tier': if (mine) a.sfx('tier', { tier: e.tier }); break;
+        case 'drift-tier': if (mine) { this.input.rumble(0.1, 0.5, 120); a.sfx('tier', { tier: e.tier }); } break;
         case 'drift-boost': if (mine) this.cam.shake = Math.max(this.cam.shake, 0.4); break;
         case 'box': if (k) { this.fx.burst(e.x, 1.5, e.z, '#ffe08a', 16); if (mine) a.sfx('box'); } break;
         case 'item-got': if (mine) a.sfx('item-got'); break;
         case 'item-use': if (mine) a.sfx('item-use', { item: e.item }); break;
-        case 'hit': if (k) { if (mine) { a.sfx('hit'); this.cam.shake = 1.4; } this.fx.burst(k.x, 0.8, k.z, e.kind === 'oil' ? '#b58aff' : '#ffb02e', 22); } break;
-        case 'wall': if (mine) { a.sfx('wall', { power: e.power }); this.cam.shake = Math.max(this.cam.shake, clamp(e.power / 12, 0.3, 1.1)); } if (k) for (let i = 0; i < 8; i++) this.fx.spark(k.x, 0.6, k.z, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, '#ffd27a'); break;
-        case 'bump': { const near = player && Math.hypot(player.x - e.x, player.z - e.z) < 30; if (near) a.sfx('bump'); for (let i = 0; i < 6; i++) this.fx.spark(e.x, 0.7, e.z, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, '#fff0b0'); break; }
+        case 'hit': if (k) { if (mine) { this.input.rumble(1, 0.8, 480); a.sfx('hit'); this.cam.shake = 1.4; } this.fx.burst(k.x, 0.8, k.z, e.kind === 'oil' ? '#b58aff' : '#ffb02e', 22); } break;
+        case 'wall': if (mine) { this.input.rumble(clamp(e.power / 10, 0.3, 1), 0.4, 200); a.sfx('wall', { power: e.power }); this.cam.shake = Math.max(this.cam.shake, clamp(e.power / 12, 0.3, 1.1)); } if (k) for (let i = 0; i < 8; i++) this.fx.spark(k.x, 0.6, k.z, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, '#ffd27a'); break;
+        case 'bump': { const near = player && Math.hypot(player.x - e.x, player.z - e.z) < 30; if (near) { a.sfx('bump'); if (e.a === pid || e.b === pid) this.input.rumble(clamp(e.power / 12, 0.2, 0.8), 0.5, 160); } for (let i = 0; i < 6; i++) this.fx.spark(e.x, 0.7, e.z, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, '#fff0b0'); break; }
         case 'explosion': this.fx.explosion(e.x, e.z); a.sfx('explosion'); if (player && Math.hypot(player.x - e.x, player.z - e.z) < 25) this.cam.shake = 1.5; break;
         case 'projectile-hit': this.fx.burst(e.x, 1, e.z, '#46ffe0', 24); break;
         case 'shield': if (mine) a.sfx('shield'); break;
@@ -753,9 +753,9 @@ export class Game {
         case 'shift': if (mine && e.dir > 0) a.sfx('shift'); break;
         case 'perfect-shift': if (mine) { a.sfx('tier', { tier: 2 }); } break;
         case 'jump': if (mine) { a.sfx('hop'); this.cam.shake = Math.max(this.cam.shake, 0.3); } if (k) { this.fx.burst(k.x, 0.3, k.z, '#d8dce6', 8); } break;
-        case 'land': if (mine) { a.sfx('wall', { power: Math.min(8, e.power) }); this.cam.shake = Math.max(this.cam.shake, clamp(e.power / 14, 0.2, 0.8)); } if (k) this.fx.burst(k.x, 0.2, k.z, '#e8e8f0', 10); break;
+        case 'land': if (mine) { this.input.rumble(clamp(e.power / 10, 0.2, 0.9), 0.3, 220); a.sfx('wall', { power: Math.min(8, e.power) }); this.cam.shake = Math.max(this.cam.shake, clamp(e.power / 14, 0.2, 0.8)); } if (k) this.fx.burst(k.x, 0.2, k.z, '#e8e8f0', 10); break;
         case 'flip': if (mine) { a.sfx('boost'); this.cam.shake = Math.max(this.cam.shake, 0.7); } if (k) this.fx.burst(k.x, 0.4, k.z, '#7dd3ff', 18); break;
-        case 'crash-land': if (mine) { a.sfx('hit'); this.cam.shake = 1.2; } if (k) this.fx.burst(k.x, 0.4, k.z, '#ffb02e', 16); break;
+        case 'crash-land': if (mine) { this.input.rumble(1, 0.6, 420); a.sfx('hit'); this.cam.shake = 1.2; } if (k) this.fx.burst(k.x, 0.4, k.z, '#ffb02e', 16); break;
         case 'finish': if (mine) a.sfx('finish'); break;
         case 'elim': a.sfx(mine ? 'hit' : 'wall', { power: 6 }); this.fx.burst(e.x, 0.6, e.z, '#ff4fa8', 22); if (mine) this.cam.shake = 1.0; break;
         case 'slingshot': if (mine) { a.sfx('boost'); this.cam.shake = Math.max(this.cam.shake, 0.4); } break;

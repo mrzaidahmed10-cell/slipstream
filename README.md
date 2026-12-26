@@ -65,3 +65,9 @@ Real-time multiplayer later will need Workers + Durable Objects.
 - Limits: public STUN only (no TURN relay) — some mobile/corporate NATs won't connect; kart-on-kart bumping is resolved on each machine separately; not cheat-proof.
 - Fixed: Canyon, Ridge and Downtown Iowa City were rejected by the party API; lobby no longer crashes on an empty poll reply.
 - Downtown Iowa City v2: dense street grid on the real street lines (instanced mid-rises with brick/limestone facade textures, lintels/sills/mullions, storefront bands with awnings, cornices, rooftop units), asphalt streets with sidewalks, surface lots, a detailed Old Capitol (columned portico + pediment, drum, lathe-turned dome, lantern), the Iowa River with banks and a Burlington St bridge, clearer atmosphere.
+
+## v13 - building variety, Xbox controller, braking
+
+- Downtown Iowa City now uses eight building types (Italianate brick, Chicago-style buff brick, Art Deco, mid-century, glass towers, modern mixed-use, parking ramps, gabled houses) with their own proportions, palettes and rooflines, placed by district. Plaza Towers, The Chauncey, Park@201, the Graduate and Ecumenical Towers are placed by real height. See `js/render/buildings.js`.
+- Xbox / standard gamepad: radial dead zone, View = respawn, stick click = look back, rumble on hits/boosts/landings, full menu navigation (D-pad or stick, A select, B back, LB/RB tabs).
+- Braking is progressive (pedal ramps in, bite grows with speed) at about 3-3.5 g instead of a constant 6 g; grip eases back after a drift instead of snapping. `node tools/scenarios.mjs [vehicle]` prints acceleration, coast, braking, turn-in, drift, jump and contact measurements.

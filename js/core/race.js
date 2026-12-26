@@ -55,7 +55,7 @@ export class Kart {
     const back = 10 + row * 8.5 + (col ? 3.5 : 0);
     const p = track.pointAt(-back / track.step, col ? 5.2 : -5.2);
     this.x = p.x; this.z = p.z; this.h = p.h;
-    this.vx = 0; this.vz = 0; this.speed = 0; this.slip = 0;
+    this.vx = 0; this.vz = 0; this.speed = 0; this.slip = 0; this.brakeP = 0; this.dBlend = 0;
     this.steer = 0; this.yaw = 0; this.alpha = 0; this.gear = 1; this.rpm = 0.16; this.shiftT = 0; this.shiftDir = 1;
     this.idx = track.locate(this.x, this.z, -1).idx;
     const loc = track.locate(this.x, this.z, this.idx);
@@ -332,9 +332,11 @@ export class Race {
     const gm = this.gearbox(k, vf, thr, dt, vmaxEff, inp);
     if (thr > 0 && vf < vmaxEff) a += P.accel * thr * gm * (1 - Math.pow(Math.max(vf, 0) / vmaxEff, 2));
     if (k.boostT > 0) a += 54 * (vf < vmaxEff ? 1 : 0);
-    if (brk > 0) {
-      if (vf > 1.5) a -= 62 * brk;
-      else if (thr === 0) a -= 13 * brk * (vf > -9 ? 1 : 0);
+    // progressive braking: the pedal ramps in (about 0.15 s to full), and the bite grows with speed (aero drag + load transfer)
+    k.brakeP += (brk - k.brakeP) * damp(brk > k.brakeP ? 7 : 18, dt); if (k.brakeP < 0.01) k.brakeP = 0;
+    if (brk > 0 || k.brakeP > 0) {
+      if (vf > 1.5) a -= (28 + 0.3 * vf) * k.brakeP;
+      else if (thr === 0 && brk > 0) a -= 13 * brk * (vf > -9 ? 1 : 0);
     }
     if (thr === 0 && brk === 0) a -= vf * 0.1 + (Math.abs(vf) > 0.5 ? Math.sign(vf) * 1.4 : 0);
     if (k.surface === 'off' && !spinning) a -= vf * 0.35;
@@ -368,14 +370,14 @@ export class Race {
 
     // --- steering: speed-sensitive, with yaw inertia; the tyres then decide where the kart actually goes
     const spr = clamp(sp / P.vmax, 0, 1.3);
-    const sRate = (Math.abs(steerIn) < Math.abs(k.steer) ? 1.5 : 1) * (10.5 - 4.5 * Math.min(spr, 1));
+    const sRate = (Math.abs(steerIn) < Math.abs(k.steer) ? 1.5 : 1) * (9.5 - 4.5 * Math.min(spr, 1));
     k.steer += (steerIn - k.steer) * damp(sRate, dt);
     const zoneSteer = zone ? zone.steer : 1;
     // grip budget (m/s^2) from surface, zone, braking load and boost
     let mu = SURF_MU[k.surface] * this.gripMul;
     if (zone) mu = Math.min(mu, ZONE_MU[k.zone]);
     if (k.surface === 'road' && !zone && k.boostT > 0) mu *= 1.1;
-    const D0 = P.aLat * 1.12 * mu * (1 - 0.28 * brk * clamp(vf / 15, 0, 1)) * (1 + 0.3 * Math.min(spr, 1) * Math.min(spr, 1)); // aero downforce
+    const D0 = P.aLat * 1.12 * mu * (1 - 0.28 * k.brakeP * clamp(vf / 15, 0, 1)) * (1 + 0.3 * Math.min(spr, 1) * Math.min(spr, 1)); // aero downforce
     const drifting = k.driftState === 2;
     const dirSign = vf >= -0.5 ? 1 : -1;
     let wT;
@@ -396,7 +398,9 @@ export class Race {
     const nfx = Math.sin(k.h), nfz = Math.cos(k.h), nrx = -nfz, nrz = nfx;
     let vf2 = k.vx * nfx + k.vz * nfz, vl2 = k.vx * nrx + k.vz * nrz;
     const alpha = Math.atan2(vl2, Math.max(Math.abs(vf2), 7));
-    const B = drifting ? 3.0 : 9, D = drifting ? D0 * 1.5 : D0;
+    // grip eases between slide and grip (about 0.25 s) instead of snapping, so exiting a drift is a recovery, not a jolt
+    k.dBlend += ((drifting ? 1 : 0) - k.dBlend) * damp(drifting ? 14 : 7, dt);
+    const B = 9 - 6 * k.dBlend, D = D0 * (1 + 0.5 * k.dBlend);
     const Fy = -D * Math.sin(1.45 * Math.atan(B * alpha));
     const nv = k.air ? vl2 : vl2 + Fy * dt;
     vl2 = nv * vl2 < 0 ? nv * 0.15 : nv;

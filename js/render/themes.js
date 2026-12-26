@@ -1,6 +1,7 @@
 // Environment themes: lighting, terrain, road, walls and scenery for each track style.
 import { THREE, canvasTex, fbm, noise2, mat4, glowTex, lerpColor } from './gfx.js';
 import * as P from './props.js';
+import { createBuildings } from './buildings.js';
 import { clamp, smoothstep, lerp } from '../core/util.js';
 
 const PI = Math.PI;
@@ -445,8 +446,6 @@ export const THEMES = {
         }
         c.fillStyle = 'rgba(0,0,0,.10)'; for (let x = 0; x < w; x += 2) c.fillRect(x, 0, 1, h * (0.02 + rnd(x + seed) * 0.05)); // grime streaks under cornice
       }, { aniso: 8 });
-      const looks = [['#9a4a33', '#e8dfc8', '#26354e'], ['#b8a07c', '#f1ead8', '#2d3b52'], ['#8a3e2c', '#d9cfb8', '#1f2c42'], ['#c9bca0', '#f4eee0', '#33445e'], ['#a65a3a', '#eadfc4', '#27374f']]
-        .map(([b, t, w], i) => new THREE.MeshStandardMaterial({ map: facade(b, t, w, i === 1 || i === 3 ? 'stone' : 'brick', i + 3), roughness: 0.84, metalness: 0.02 }));
       const stone = new THREE.MeshStandardMaterial({ color: '#e6dfcf', roughness: 0.75 });
       const fx = (x) => x * sx;
       // ---- anchors
@@ -466,18 +465,26 @@ export const THEMES = {
         ['HAMBURG INN NO. 2', 233, 314, 20, 10, 14, 2], ['OASIS FALAFEL', 198, 314, 14, 10, 14, 4],
         ['THE MILL', 111, -482, 20, 11, 16, 0], ['ZOMBIE BURGER', 126, -372, 18, 11, 16, 3],
       ];
+      // real towers: [name, x, z, w, -, d, -, face, {style, pi, floors}]  (Plaza Towers 14, The Chauncey 15, Park@201 14, Graduate 10, Ecumenical Towers 11 storeys)
+      V.push(['PLAZA TOWERS', 222, -368, 27.2, 0, 22, 0, null, { style: 'contemp', pi: 0, floors: 14 }], ['THE CHAUNCEY', 292, -368, 25.6, 0, 22, 0, null, { style: 'glass', pi: 0, floors: 15 }],
+        ['PARK@201', 134, -118, 20.4, 0, 22, 0, [100, -118], { style: 'contemp', pi: 1, floors: 14 }], ['GRADUATE', 134, -262, 27.2, 0, 24, 0, [100, -262], { style: 'contemp', pi: 3, floors: 10 }],
+        ['ECUMENICAL TOWERS', 270, -448, 20.4, 0, 20, 0, null, { style: 'contemp', pi: 2, floors: 11 }]);
       const edges = (x, z) => [[0, z], [358, z], [x, 276], [x, -328]].reduce((b, t) => (Math.hypot(t[0] - x, t[1] - z) < b.d ? { d: Math.hypot(t[0] - x, t[1] - z), t } : b), { d: 1e9, t: null }).t;
+      const B = createBuildings(ctx, { sx });
+      const LOOK = [['italianate', 0], ['chicago', 0], ['italianate', 1], ['deco', 0], ['italianate', 3]];
       const named = [];
-      for (const [name, x, z, w, h, d, look, ft] of V) {
+      for (const [name, x, z, w, h, d, look, ft, over] of V) {
         const wx = fx(x), tgt = ft || edges(x, z), tx = fx(tgt[0]), tz = tgt[1];
         const face = Math.atan2(tx - wx, tz - z);
+        const [style, pi] = over ? [over.style, over.pi] : LOOK[look % LOOK.length];
+        const s0 = B.ST[style], floors = over ? over.floors : Math.max(2, Math.round((h - 4.6) / s0.fh) + 1);
+        const sp = { style, pi: pi % s0.pals.length, w, d, floors, ai: 1 + (name.length % 4), seed: name.length * 7 + 3, setback: 0, gabled: true, flip: false };
+        B.add(sp, wx, z, face);
         const g = new THREE.Group(); g.position.set(wx, 0, z); g.rotation.y = face;
-        const body = new THREE.Mesh(mkBox(w, h, d), looks[look % looks.length]); body.castShadow = body.receiveShadow = true; g.add(body);
-        const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.5, d + 0.6), stone); roof.position.y = h + 0.25; g.add(roof);
         const sw = Math.min(w - 1, 12), sg = canvasTex(512, 96, (c, W, H) => { c.fillStyle = ['#1c2540', '#5a1d1d', '#16352a', '#2a1f3d'][name.length % 4]; c.fillRect(0, 0, W, H); c.strokeStyle = '#ffd98a'; c.lineWidth = 5; c.strokeRect(5, 5, W - 10, H - 10); c.fillStyle = '#ffe9b5'; let fs = 52; c.font = `800 ${fs}px system-ui`; while (c.measureText(name).width > W - 40 && fs > 18) { fs -= 2; c.font = `800 ${fs}px system-ui`; } c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(name, W / 2, H / 2 + 3); }, { wrap: false });
         const sign = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw * 96 / 512), new THREE.MeshStandardMaterial({ map: sg, emissive: '#ffffff', emissiveMap: sg, emissiveIntensity: 0.35, roughness: 0.6 }));
-        sign.position.set(0, Math.min(h - 1.6, 4.6), d / 2 + 0.06); g.add(sign);
-        const aw = new THREE.Mesh(new THREE.BoxGeometry(sw + 1, 0.12, 1.6), new THREE.MeshStandardMaterial({ color: ['#b3262e', '#1f4d8a', '#1d6a46', '#7a1f6b'][name.length % 4], roughness: 0.7 })); aw.position.set(0, 3.3, d / 2 + 0.8); aw.rotation.x = 0.22; g.add(aw);
+        sign.position.set(0, over ? 3.3 : 3.7, d / 2 + 0.3); g.add(sign);
+        const aw = new THREE.Mesh(new THREE.BoxGeometry(sw + 1, 0.12, 1.6), new THREE.MeshStandardMaterial({ color: ['#b3262e', '#1f4d8a', '#1d6a46', '#7a1f6b'][name.length % 4], roughness: 0.7 })); aw.position.set(0, 2.5, d / 2 + 1.0); aw.rotation.x = 0.22; g.add(aw);
         ctx.group.add(g); named.push({ x: wx, z, r: Math.max(w, d) * 0.5 + 6 });
       }
       // ---- Ped Mall: paved plaza, planters, trees, benches
@@ -517,51 +524,35 @@ export const THEMES = {
       const XS = [-640, -470, -200, 0, 100, 191, 358, 470, 640], ZS = [-700, -478, -328, -145, 0, 133, 276, 411, 560];
       const onTrack = (v, ax) => (ax === 'x' ? (v === 0 || v === 358) : (v === 276 || v === -328));
       const insetOf = (v, ax) => (onTrack(v, ax) ? 24 : (ax === 'x' && v === 100 ? 16 : 12));
-      const roofMat = new THREE.MeshStandardMaterial({ color: '#6d7075', roughness: 0.9 });
-      const W3 = [15, 20, 25], H3 = [10.5, 14, 21, 28];
-      const bm = new Map(), roofM = new Map(), baseM = new Map(), hvac = [];
-      const geoCache = new Map(); const gGet = (w, h) => { const k = w + '_' + h; if (!geoCache.has(k)) geoCache.set(k, mkBox(w, h, 18)); return geoCache.get(k); };
-      const addLot = (cx, cz, w, h, look) => {
-        const key = w + '_' + h; (bm.get(key + '_' + look) || bm.set(key + '_' + look, []).get(key + '_' + look)).push(M(cx, 0, cz, 0));
-        (roofM.get(key) || roofM.set(key, []).get(key)).push(M(cx, h, cz, 0));
-        (baseM.get(w) || baseM.set(w, []).get(w)).push(M(cx, 0, cz, 0));
-        if (rnd(cx * 7 + cz * 13) > 0.45) hvac.push(M(cx + (rnd(cx) - 0.5) * 6, h + 0.9, cz + (rnd(cz) - 0.5) * 5, 0, [1.5 + rnd(cx + cz) * 2.2, 1 + rnd(cz) * 0.6, 1.2 + rnd(cx - cz) * 2]));
-      };
       const hitsNamed = (x, z, w, d) => named.some((n) => Math.abs(x - n.x) < n.r + w / 2 + 2 && Math.abs(z - n.z) < n.r + d / 2 + 2);
       let seedN = 17; const lotOK = (rx, z, w, d) => { const wx = fx(rx); if (inRect({ x: wx, z }, PENT, 14) || inRect({ x: wx, z }, PED, 6) || hitsNamed(wx, z, w, d)) return false; return true; };
+      const DM = 22; // deepest building, used to keep the block interior clear
       for (let i = 0; i < XS.length - 1; i++) for (let j = 0; j < ZS.length - 1; j++) {
         const xa = XS[i] + insetOf(XS[i], 'x'), xb = XS[i + 1] - insetOf(XS[i + 1], 'x'), za = ZS[j] + insetOf(ZS[j], 'z'), zb = ZS[j + 1] - insetOf(ZS[j + 1], 'z');
         if (xb - xa < 40 || zb - za < 40) continue;
-        const D = 18; // building depth
-        const row = (ax, a0, a1, fixed, flip) => { // lots along an edge
+        const row = (ax, a0, a1, fixed, flip) => { // lots along one edge of the block, each with its own type, width, depth and height
           let cur = a0 + rnd(++seedN) * 3;
-          while (cur < a1 - 12) {
-            const w = W3[Math.floor(rnd(++seedN) * 3)], h = H3[Math.min(3, Math.floor(Math.pow(rnd(++seedN), 1.6) * 4))], look = Math.floor(rnd(++seedN) * 4);
-            if (cur + w > a1) break;
-            const c1 = cur + w / 2, c2 = fixed + (flip ? -D / 2 : D / 2);
+          while (cur < a1 - 10) {
+            const rx0 = ax === 'x' ? cur : fixed, rz0 = ax === 'x' ? fixed : cur;
+            let sp = null; for (let t = 0; t < 5; t++) { const c = B.spec(rx0, rz0, ++seedN); if (cur + c.w <= a1) { sp = c; break; } }
+            if (!sp) break;
+            const w = sp.w, D = sp.d, c1 = cur + w / 2, c2 = fixed + (flip ? -1 : 1) * (sp.setback + D / 2);
             const x = ax === 'x' ? c1 : c2, z = ax === 'x' ? c2 : c1;
-            if (ax === 'x') { if (lotOK(x, z, w, D)) addLot(fx(x), z, w, h, look); }
-            else { if (lotOK(x, z, D, w)) { const g = gGet(w, h); const key = w + '_' + h; (bm.get('r' + key + '_' + look) || bm.set('r' + key + '_' + look, []).get('r' + key + '_' + look)).push(M(fx(x), 0, z, PI / 2)); (baseM.get('r' + w) || baseM.set('r' + w, []).get('r' + w)).push(M(fx(x), 0, z, PI / 2)); (roofM.get('r' + key) || roofM.set('r' + key, []).get('r' + key)).push(M(fx(x), h, z, PI / 2)); } }
-            cur += w + (rnd(++seedN) > 0.7 ? 2 + rnd(seedN) * 4 : 0.4);
+            if (lotOK(x, z, ax === 'x' ? w : D, ax === 'x' ? D : w)) B.add(sp, fx(x), z, ax === 'x' ? 0 : PI / 2, (flip ? 1 : -1) * (ax === 'z' ? sx : 1));
+            cur += w + (rnd(++seedN) > 0.7 ? 2 + rnd(seedN) * 4 : 0.4) + (sp.setback ? 3 + rnd(seedN + 3) * 5 : 0);
           }
         };
         row('x', xa, xb, za, false); row('x', xa, xb, zb, true);
-        row('z', za + D + 1, zb - D - 1, xa, false); row('z', za + D + 1, zb - D - 1, xb, true);
-        // block interior: large mid-rise or surface parking
-        const iw = xb - xa - 2 * D - 4, id = zb - za - 2 * D - 4;
+        row('z', za + DM + 1, zb - DM - 1, xa, false); row('z', za + DM + 1, zb - DM - 1, xb, true);
+        // block interior: one large building or surface parking
+        const iw = xb - xa - 2 * DM - 4, id = zb - za - 2 * DM - 4;
         if (iw > 26 && id > 26) {
-          const icx = (xa + xb) / 2, icz = (za + zb) / 2;
-          if (rnd(++seedN) > 0.45 && lotOK(icx, icz, Math.min(iw, 36), Math.min(id, 30))) addLot(fx(icx), icz, 25, H3[1 + Math.floor(rnd(seedN + 1) * 3)], Math.floor(rnd(seedN + 2) * 4));
+          const icx = (xa + xb) / 2, icz = (za + zb) / 2, sp = B.spec(icx, icz, ++seedN + 500);
+          if (rnd(++seedN) > 0.45 && sp.style !== 'house' && sp.w <= iw && sp.d <= id && lotOK(icx, icz, sp.w, sp.d)) B.add(sp, fx(icx), icz, 0);
           else if (lotOK(icx, icz, iw, id)) { const lot = new THREE.Mesh(new THREE.PlaneGeometry(iw, id).rotateX(-PI / 2), new THREE.MeshStandardMaterial({ color: '#4a4d54', roughness: 0.95 })); lot.position.set(fx(icx), 0.028, icz); lot.receiveShadow = true; ctx.group.add(lot); }
         }
       }
-      const unit = (k) => k.startsWith('r') ? k.slice(1) : k;
-      const baseTex = (awn) => canvasTex(256, 128, (c, w, h) => { c.fillStyle = '#d9d2c0'; c.fillRect(0, 0, w, h); for (let x = 0; x < 4; x++) { c.fillStyle = '#1b2638'; c.fillRect(8 + x * 62, 30, 50, 90); c.fillStyle = 'rgba(150,200,255,.3)'; c.fillRect(8 + x * 62, 30, 50, 28); c.fillStyle = '#3b2c20'; c.fillRect(x * 62 + 4, 24, 58, 6); } c.fillStyle = awn; for (let x = 0; x < 256; x += 32) { c.fillRect(x, 0, 16, 22); c.fillStyle = '#f2ece0'; c.fillRect(x + 16, 0, 16, 22); c.fillStyle = awn; } }, { aniso: 8 });
-      const baseMats = ['#b3262e', '#1f4d8a', '#1d6a46', '#7a1f6b'].map((a) => new THREE.MeshStandardMaterial({ map: baseTex(a), roughness: 0.8 }));
-      for (const [key, arr] of bm) { const rot = key[0] === 'r', kk = unit(key), [w, h, look] = kk.split('_').map(Number); if (!arr.length) continue; ctx.inst(gGet(w, h), looks[look], arr, { cast: true }); }
-      for (const [key, arr] of roofM) { const kk = unit(key), [w, h] = kk.split('_').map(Number); ctx.inst(new THREE.BoxGeometry(w + 0.7, 0.9, 18.7).translate(0, 0.45, 0), roofMat, arr, { cast: true }); }
-      for (const [key, arr] of baseM) { const w = +unit(String(key)); const half = Math.ceil(arr.length / 4); for (let q = 0; q < 4; q++) { const part = arr.filter((_, i) => i % 4 === q); if (part.length) { const g = new THREE.BoxGeometry(w + 0.25, 4.6, 18.25).translate(0, 2.3, 0); const uv = g.attributes.uv; for (let u = 0; u < uv.count; u++) uv.setXY(u, uv.getX(u) * (w / 6), uv.getY(u)); ctx.inst(g, baseMats[q], part, { cast: false }); } } }
-      if (hvac.length) ctx.inst(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: '#9aa0a6', roughness: 0.6, metalness: 0.4 }), hvac, { cast: true });
+      B.flush();
       // ---- street surfaces: asphalt ribbons with sidewalks along every grid line that is not the race track
       const asph = new THREE.MeshStandardMaterial({ color: '#40434b', roughness: 0.92 }), walk = new THREE.MeshStandardMaterial({ color: '#b9b5aa', roughness: 0.95 });
       const strip = (x0, z0, x1, z1, w, mat, y) => { const L = Math.hypot(x1 - x0, z1 - z0), g = new THREE.Mesh(new THREE.PlaneGeometry(w, L).rotateX(-PI / 2), mat); g.position.set(fx((x0 + x1) / 2), y, (z0 + z1) / 2); g.rotation.y = Math.atan2(fx(x1) - fx(x0), z1 - z0) * 0 + (Math.abs(x1 - x0) > Math.abs(z1 - z0) ? PI / 2 : 0); g.receiveShadow = true; ctx.group.add(g); };

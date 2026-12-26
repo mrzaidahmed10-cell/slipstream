@@ -582,3 +582,7 @@ h1{background:linear-gradient(180deg,#fff 30%,#ffd98a);-webkit-background-clip:t
 .screen::before{content:"";position:fixed;left:0;right:0;top:0;height:8px;z-index:5;pointer-events:none;background:repeating-conic-gradient(#fff 0 25%,#0b1020 0 50%) 0 0/16px 16px;opacity:.55;-webkit-mask:linear-gradient(90deg,#000,transparent 70%);mask:linear-gradient(90deg,#000,transparent 70%)}
 .boot-bar i{background:linear-gradient(90deg,var(--gk-gold),var(--gk-red))}
 .rp-tag{background:var(--gk-red)}
+
+/* controller focus ring (menus) */
+body.using-pad #ui .padfocus{outline:3px solid #ffd34d;outline-offset:3px;box-shadow:0 0 0 6px rgba(255,211,77,.18);transform:translateY(-1px) scale(1.025);transition:transform .08s,box-shadow .08s}
+body.using-pad #ui :focus{outline:none}

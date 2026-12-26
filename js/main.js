@@ -39,6 +39,7 @@ class App {
   }
 
   wire() {
+    this.input.on('padconnect', (id) => this.coach?.toast?.(/xbox|045e/i.test(id) ? 'Xbox controller connected' : 'Controller connected', 1800));
     this.input.on('pause', () => {
       if (this.raceCtl && this.game.mode === 'race' && !this.finishedUi) this.paused ? this.hidePause() : this.showPause();
       else if (!this.raceCtl) this.backFn?.();
