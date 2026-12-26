@@ -586,3 +586,16 @@ h1{background:linear-gradient(180deg,#fff 30%,#ffd98a);-webkit-background-clip:t
 /* controller focus ring (menus) */
 body.using-pad #ui .padfocus{outline:3px solid #ffd34d;outline-offset:3px;box-shadow:0 0 0 6px rgba(255,211,77,.18);transform:translateY(-1px) scale(1.025);transition:transform .08s,box-shadow .08s}
 body.using-pad #ui :focus{outline:none}
+
+/* ===== V13: countdown + position legibility ===== */
+.count{font-family:var(--font-d,'Chakra Petch',system-ui),system-ui;font-weight:700;font-style:italic;letter-spacing:.02em;-webkit-text-stroke:8px #0a1024;paint-order:stroke fill;text-shadow:0 10px 0 rgba(0,0,0,.35),0 0 60px currentColor;position:relative}
+.count[data-n="3"]{color:#ff4d4d}.count[data-n="2"]{color:#ffb02e}.count[data-n="1"]{color:#ffe84a}.count[data-n="go"]{color:#3dff86;font-size:min(34vh,230px)}
+.count.show{opacity:1}
+.count.pop{animation:cpop2 .95s cubic-bezier(.2,.9,.3,1) both}
+@keyframes cpop2{0%{transform:scale(2.4);opacity:0}16%{transform:scale(.94);opacity:1}28%{transform:scale(1.04)}42%{transform:scale(1)}78%{opacity:1}100%{transform:scale(.86);opacity:0}}
+.count.pop::after{content:'';position:absolute;left:50%;top:50%;width:.9em;height:.9em;margin:-.45em 0 0 -.45em;border-radius:50%;border:6px solid currentColor;opacity:0;animation:cring .8s ease-out both;-webkit-text-stroke:0}
+@keyframes cring{0%{transform:scale(.6);opacity:.7}100%{transform:scale(2.6);opacity:0}}
+.pos-n{-webkit-text-stroke:0;background:linear-gradient(180deg,#fff 15%,#ffe08a 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(3px 0 0 #050918) drop-shadow(-3px 0 0 #050918) drop-shadow(0 3px 0 #050918) drop-shadow(0 -3px 0 #050918) drop-shadow(0 8px 10px rgba(0,0,0,.45))}
+.pos-s{-webkit-text-stroke:3px rgba(5,9,24,.9);paint-order:stroke fill;color:#fff}
+/* short landscape phones: keep the speedo clear of the jump / item / drift buttons */
+@media (max-height:430px){body.touchmode .hud-gauge{left:41%;transform:translateX(-50%) scale(.42)}body.touchmode .hud-jump,body.touchmode #h-jump{display:none}}

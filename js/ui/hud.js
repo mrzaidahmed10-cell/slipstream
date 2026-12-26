@@ -128,7 +128,12 @@ export class HUD {
       E['h-item-name'].textContent = s.rolling ? '' : s.itemInfo ? s.itemInfo.name : '';
     });
     if (s.rolling && this.track) { const keys = Object.keys(ITEM_ICONS); const k = keys[Math.floor(performance.now() / 70) % keys.length]; if (this.last.rk !== k) { this.last.rk = k; E['h-item-ic'].innerHTML = ITEM_ICONS[k]; } }
-    set('count', s.countdown, (v) => { const c = E['h-count']; c.textContent = v || ''; c.className = 'count' + (v ? ' show' : ''); if (v) { void c.offsetWidth; c.classList.add('pop'); } });
+    set('count', s.countdown, (v) => {
+      const c = E['h-count'], prev = this.last.cdPrev || 0; this.last.cdPrev = v; clearTimeout(this.cdT);
+      if (v) { c.textContent = v; c.dataset.n = v; c.className = 'count show'; void c.offsetWidth; c.classList.add('pop'); }
+      else if (prev) { c.textContent = 'GO!'; c.dataset.n = 'go'; c.className = 'count show go'; void c.offsetWidth; c.classList.add('pop'); this.cdT = setTimeout(() => { c.textContent = ''; c.className = 'count'; }, 950); }
+      else { c.textContent = ''; c.className = 'count'; }
+    });
     E['h-wrong'].classList.toggle('show', !!s.wrong);
     set('surf', s.zone || (s.surface === 'off' ? 'off' : ''), (v) => { E['h-surf'].textContent = { ice: 'ICE', sand: 'SAND', wet: 'WET', off: 'OFF-ROAD' }[v] || ''; E['h-surf'].className = 'surface ' + (v || ''); });
     E['h-lines'].style.opacity = clamp((s.speedRatio - 0.85) * 2.2 + (s.boosting ? 0.5 : 0), 0, 0.9);

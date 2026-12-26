@@ -145,7 +145,7 @@ class App {
   }
   hudEvent(e, race) {
     const me = race.player; if (!me) return; const mine = e.id === me.id, h = this.hud;
-    if (e.type === 'go') h.message('GO!', 'good', 900);
+    if (e.type === 'go') { /* the big GO! is drawn by the HUD countdown */ }
     else if (e.type === 'rocket' && mine) h.message('ROCKET START!', 'gold', 1400);
     else if (e.type === 'lap' && mine && race.mode !== 'tutorial') { const n = me.lapsDone + 1; if (n === race.laps) h.message('FINAL LAP', 'gold', 1800); else if (n > 1 && n < race.laps) h.message('LAP ' + n, '', 1200); }
     else if (e.type === 'finish' && mine && race.mode !== 'tutorial') h.message('FINISH!', 'gold', 3000);
